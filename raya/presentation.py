@@ -22,6 +22,21 @@ WORDS = {
     "state": "Durum",
     "saved": "Kaydedildi",
     "verified": "Doğrulandı",
+    "in_progress": "Çalışıyor",
+    "verified_free": "Ücretsizliği doğrulandı",
+    "unknown": "Bilinmiyor",
+    "strict": "Sıkı harcama koruması",
+    "token_limit": "Token sınırı",
+    "automatic_paid_fallback": "Ücretli yedek rota",
+    "reported": "Maliyeti bildirilen",
+    "reported_usd": "Bildirilen toplam (USD)",
+    "attempts": "Deneme",
+    "cause": "Neden",
+    "component": "Bileşen",
+    "confidence": "Kesinlik",
+    "evidence": "Kanıt",
+    "repair": "Önerilen onarım",
+    "Derived index differs from registered operations": "Yetenek dizini kayıtlı işlemlerden farklı",
     "true": "Evet",
     "false": "Hayır",
 }
@@ -156,12 +171,42 @@ def center(app, body):
         text=f"Özerklik düzeyi {cfg['level']}    ·    İzleme: {'etkin' if cfg['level'] else 'kapalı'}",
     )
     label.pack(anchor="w")
-    tree = ttk.Treeview(body, columns=("state",), show="tree headings", height=8)
+    from datetime import datetime
+
+    style = ttk.Style(body)
+    style.configure(
+        "Evolution.Treeview",
+        background="#092735",
+        fieldbackground="#092735",
+        foreground="#d0edf5",
+    )
+    tree = ttk.Treeview(
+        body,
+        style="Evolution.Treeview",
+        columns=("state",),
+        show="tree headings",
+        height=8,
+    )
+    tree.tag_configure("observation", background="#092735", foreground="#d0edf5")
+    details = {}
+
+    def inspect_row(_):
+        selected = tree.selection()
+        if selected:
+            app.operator.show(details[selected[0]])
+
+    tree.bind("<Double-1>", inspect_row)
+    tree.bind("<Return>", inspect_row)
     tree.heading("#0", text="Bileşen")
     tree.heading("state", text="Son gözlem")
     tree.pack(fill="both", expand=True)
     for key, v in (
-        ("Son sağlık kontrolü", health.get("time")),
+        (
+            "Son sağlık kontrolü",
+            datetime.fromtimestamp(health["time"]).strftime("%d.%m.%Y %H:%M:%S")
+            if health.get("time")
+            else None,
+        ),
         (
             "Boş RAM (MiB)",
             round(health.get("ram_available", 0) / 2**20) if health else None,
@@ -181,7 +226,11 @@ def center(app, body):
         ("Geliştirme görevleri", data["engineering"]),
         ("Öğrenilen yöntemler", data["methods"]),
     ):
-        tree.insert("", "end", text=key, values=(describe(v)[:260],))
+        value = describe(v).replace("\n", " · ").strip() or "Kayıt yok"
+        node = tree.insert(
+            "", "end", text=key, values=(value[:260],), tags=("observation",)
+        )
+        details[node] = {key: v}
     row = ttk.Frame(body)
     row.pack(fill="x")
     for title, op in [
