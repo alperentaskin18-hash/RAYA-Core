@@ -1072,6 +1072,7 @@ class LiveApp:
                 on_state=self.voice_changed,
                 on_wave=self.draw_wave,
                 strict_only=True,
+                on_live=self.operator.submit,
             )
         elif y < 60 and 369 < x < 1286:
             for n, ic, l, r in v3.NAV:

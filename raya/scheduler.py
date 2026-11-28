@@ -13,7 +13,16 @@ def validate_args(op, a):
         require(a.keys() == {"name"}, "rule name required")
     else:
         require(
-            a.keys() == {"name", "message", "kind", "at", "interval", "threshold"},
+            set(a) - {"weekly"}
+            == {"name", "message", "kind", "at", "interval", "threshold"}
+            and (
+                "weekly" not in a
+                or (
+                    a["weekly"] is True
+                    and a["kind"] == "reminder"
+                    and a["interval"] == 0
+                )
+            ),
             "invalid rule fields",
         )
         text_field(a["message"], "notification", 160)
@@ -92,6 +101,18 @@ def tick(p, now=None, ram=None):
                 if not increased:
                     p.put("schedules", key, rule)
                     continue
+            elif rule.get("weekly"):
+                from datetime import datetime, timedelta
+
+                old = datetime.fromtimestamp(rule["at"])
+                next_date = old + timedelta(
+                    weeks=max(
+                        1, (datetime.fromtimestamp(now).date() - old.date()).days // 7
+                    )
+                )
+                if next_date.timestamp() <= now:
+                    next_date += timedelta(weeks=1)
+                rule["at"] = int(next_date.timestamp())
             elif rule["interval"]:
                 step = rule["interval"]
                 rule["at"] += ((now - rule["at"]) // step + 1) * step
@@ -131,13 +152,14 @@ class Scheduler:
         p = Profile(directory)
         try:
             p.db.execute("PRAGMA busy_timeout=100")
-            next_health=time.monotonic()+4
+            next_health = time.monotonic() + 4
             while not self.stop.wait(1):
                 try:
                     if time.monotonic() >= next_health:
                         from .evolution import tick as health_tick
-                        next_health=time.monotonic()+60
-                        next_health=time.monotonic()+health_tick(p)
+
+                        next_health = time.monotonic() + 60
+                        next_health = time.monotonic() + health_tick(p)
                     for msg in tick(p):
                         if not msg.get("quiet") and not self.messages.full():
                             self.messages.put_nowait(msg["message"])

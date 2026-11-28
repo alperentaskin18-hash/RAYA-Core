@@ -57,7 +57,9 @@ def _play_reply(cfg, answer, tag, events):
     events.put((tag, "played", None))
 
 
-def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False):
+def open_voice(
+    root, profile, *, on_state=None, on_wave=None, strict_only=False, on_live=None
+):
     # Only one voice session may own this HUD's devices.
     if "voice" in root.children:
         root.children["voice"].lift()
@@ -424,6 +426,30 @@ def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False)
         if not closed.is_set():
             timer = panel.tk.call("after", 30, poll_command)
 
+    if on_live:
+        aliases = [
+            k
+            for k, r in engine.config(profile)["routes"].items()
+            if r["provider"] == "gemini"
+        ]
+        if aliases:
+            from tkinter import simpledialog
+
+            def start_live():
+                if busy or consent:
+                    detail.set("Önce yerel ses oturumunu bitirin.")
+                    return
+                alias = simpledialog.askstring(
+                    "Gemini Live",
+                    "İzin verilecek rota: " + ", ".join(aliases),
+                    initialvalue=aliases[0],
+                    parent=panel,
+                )
+                if alias in aliases:
+                    close()
+                    on_live("canlı ses " + alias)
+
+            ttk.Button(row, text="Gemini Live", command=start_live).pack(side="left")
     settings_button = ttk.Button(row, text="Ayarlar", command=preferences)
     settings_button.pack(side="left")
     start_button = ttk.Button(row, text="Oturumu etkinleştir", command=start)

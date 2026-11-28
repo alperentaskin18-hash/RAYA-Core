@@ -1,0 +1,173 @@
+"""Human-readable local results, with structured technical data left available."""
+
+import json
+from pathlib import Path
+
+WORDS = {
+    "completed": "Tamamlandı",
+    "pending": "Onay bekliyor",
+    "failed": "Başarısız",
+    "cancelled": "Durduruldu",
+    "denied": "Reddedildi",
+    "result": "Sonuç",
+    "file": "Dosya",
+    "name": "Ad",
+    "bytes": "Bayt",
+    "permissions": "Gerekli izinler",
+    "destination": "Hedef",
+    "workspace": "Çalışma alanı",
+    "schedule": "Hatırlatıcı",
+    "status": "Durum",
+    "project": "Proje",
+    "error": "Sorun",
+    "state": "Durum",
+    "saved": "Kaydedildi",
+    "verified": "Doğrulandı",
+    "true": "Evet",
+    "false": "Hayır",
+}
+
+
+def describe(value, depth=0):
+    if isinstance(value, str):
+        return WORDS.get(value, value)
+    if value is None:
+        return "Bilinmiyor"
+    if isinstance(value, bool):
+        return "Evet" if value else "Hayır"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if depth >= 4:
+        return "Ayrıntılar panelinde"
+    if isinstance(value, list):
+        return "\n".join("• " + describe(el, depth + 1) for el in value[:24])
+    if isinstance(value, dict):
+        if (
+            isinstance(value.get("state"), str)
+            and value["state"] in WORDS
+            and "request_id" in value
+        ):
+            value = {
+                k: value[k]
+                for k in ("state", "destination", "result", "error", "id")
+                if k in value
+            }
+        return "\n".join(
+            f"{WORDS.get(k, k)} · {describe(v, depth + 1)}"
+            for k, v in list(value.items())[:40]
+        )
+    return str(value)
+
+
+def preview(app, req):
+    from .studio_hud import show_workspace
+    from .files import directory, filename, stamp
+    from .reactor.services import protected
+
+    result = req.get("result")
+    if (
+        req.get("state") != "completed"
+        or req.get("operation") != "studio"
+        or not isinstance(result, dict)
+        or protected(app.profile, result)
+    ):
+        return
+    if req["destination"] == "workspace":
+        if (
+            app.profile.get("workspace_revision", result["workspace"])
+            == req["request_id"]
+        ):
+            show_workspace(app, app.profile.get("workspaces", result["workspace"]))
+    elif req["destination"] == "chart-export" and result.get("file", "").endswith(
+        ".png"
+    ):
+        show_workspace(
+            app,
+            dict(
+                name="grafik",
+                components=[
+                    dict(
+                        kind="preview",
+                        label=req["content"]["title"],
+                        value=result["file"],
+                    )
+                ],
+            ),
+        )
+    elif req["destination"] == "analyze-document" and result.get("file", "").endswith(
+        ".txt"
+    ):
+        path = directory(app.profile, "exports") / filename(result["file"])
+        if stamp(path)[2] < 16000:
+            app.operator.show(path.read_text(encoding="utf8")[:4000])
+
+
+def center(app, body):
+    from tkinter import ttk
+    import tkinter as tk
+    from . import evolution, studio
+    from .studio_hud import review
+
+    p = app.profile
+    data = evolution.report(p)
+    health = data["health"]
+    cfg = data["autonomy"]
+    label = ttk.Label(
+        body,
+        text=f"Özerklik düzeyi {cfg['level']}    ·    İzleme: {'etkin' if cfg['level'] else 'kapalı'}",
+    )
+    label.pack(anchor="w")
+    tree = ttk.Treeview(body, columns=("state",), show="tree headings", height=8)
+    tree.heading("#0", text="Bileşen")
+    tree.heading("state", text="Son gözlem")
+    tree.pack(fill="both", expand=True)
+    for key, v in (
+        ("Son sağlık kontrolü", health.get("time")),
+        (
+            "Boş RAM (MiB)",
+            round(health.get("ram_available", 0) / 2**20) if health else None,
+        ),
+        (
+            "Kullanılan RAM (MiB)",
+            round(health.get("rss", 0) / 2**20) if health else None,
+        ),
+        ("Görevler", health.get("tasks")),
+        ("Sağlayıcılar", health.get("routes")),
+        ("Tanılar", len(data["faults"])),
+        ("Onarımlar", data["knowledge"]),
+        ("Geliştirme görevleri", data["engineering"]),
+        ("Öğrenilen yöntemler", data["methods"]),
+    ):
+        tree.insert("", "end", text=key, values=(describe(v)[:260],))
+    row = ttk.Frame(body)
+    row.pack(fill="x")
+    for title, op in [
+        ("Sağlığı denetle", "evolution-health"),
+        ("Dizini onar", "evolution-repair"),
+        ("Geri al", "evolution-undo"),
+        ("OCR tanısı", "ocr-check"),
+    ]:
+        ttk.Button(row, text=title, command=lambda key=op: review(app, key, {})).pack(
+            side="left"
+        )
+    level = tk.IntVar(body, value=cfg["level"])
+    automatic = tk.BooleanVar(body, value=cfg["repair_catalog"])
+    opts = ttk.Frame(body)
+    opts.pack(fill="x")
+    ttk.Combobox(
+        opts, values=list(range(5)), width=3, state="readonly", textvariable=level
+    ).pack(side="left")
+    ttk.Checkbutton(
+        opts,
+        text="Yalnızca türetilmiş yetenek dizinini otomatik onar",
+        variable=automatic,
+    ).pack(side="left")
+    ttk.Button(
+        opts,
+        text="Yetkiyi incele",
+        command=lambda: review(
+            app,
+            "evolution-config",
+            dict(level=level.get(), repair_catalog=automatic.get()),
+        ),
+    ).pack(side="left")

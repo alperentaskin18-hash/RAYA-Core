@@ -10,6 +10,9 @@ from .files import directory, filename, stamp
 
 
 def validate_args(op, a):
+    if op == "ocr-check":
+        require(not a, "No parameters")
+        return
     require(
         {"file", "language", "rotation"}
         <= a.keys()
@@ -28,10 +31,60 @@ def validate_args(op, a):
     )
 
 
+def languages(exe, extra=()):
+    proc = subprocess.run([exe, *extra, "--list-langs"], capture_output=True, timeout=4)
+    require(proc.returncode == 0, "Tesseract dil listesi alınamadı")
+    return sorted(
+        {
+            line.strip()
+            for line in proc.stdout.decode(errors="replace").splitlines()
+            if line.strip().isalpha()
+        }
+    )
+
+
+def readiness(p):
+    from .dependencies import TURKISH
+    from .storage import child
+    import hashlib
+
+    exe = executable("tesseract", p)
+    found = languages(exe) if exe else []
+    folder = child(p.directory, "ocr-data", directory=True)
+    data = child(folder, "tur.traineddata")
+    valid = False
+    if data.is_file() and data.stat().st_size == TURKISH["bytes"]:
+        with data.open("rb") as stream:
+            valid = (
+                hashlib.file_digest(stream, "sha256").hexdigest() == TURKISH["sha256"]
+            )
+    return dict(
+        engine=bool(exe),
+        system_languages=found,
+        profile_data_verified=valid,
+        tur_available=bool(exe and (valid or "tur" in found)),
+        next_action="install-ocr-tur"
+        if exe and not valid and "tur" not in found
+        else None,
+    )
+
+
+def verify_turkish(p, check):
+    from PIL import Image, ImageDraw
+    from .motion import font
+
+    image = Image.new("RGB", (900, 115), "white")
+    phrase = "Bugün küçük çocuk ışığı gördü."
+    ImageDraw.Draw(image).text((20, 20), phrase, font=font(42), fill="black")
+    result = recognize(image, "tur", check, profile=p)
+    require(result["text"].strip() == phrase, "Türkçe basılı örnek doğrulanamadı")
+    return phrase
+
+
 def recognize(image, language, check, rotation=0, profile=None, filtering="contrast"):
     from PIL import Image, ImageOps, ImageFilter
 
-    exe = executable("tesseract")
+    exe = executable("tesseract", profile)
     require(exe, "Install Tesseract and its eng/tur language data")
     image = ImageOps.exif_transpose(image).rotate(rotation, expand=True)
     size = image.size
@@ -69,6 +122,11 @@ def recognize(image, language, check, rotation=0, profile=None, filtering="contr
         folder = child(profile.directory, "ocr-data", directory=True)
         if child(folder, "tur.traineddata").is_file():
             extra = ["--tessdata-dir", str(folder)]
+    listed = languages(exe, extra)
+    require(
+        set(language.split("+")) <= set(listed),
+        "OCR dili eksik: " + language + ". Türkçe OCR kurulumu işlemini inceleyin.",
+    )
     process = subprocess.Popen(
         [
             exe,
@@ -99,7 +157,8 @@ def recognize(image, language, check, rotation=0, profile=None, filtering="contr
                 payload = None
         require(
             process.returncode == 0,
-            "OCR failed. Check tesseract --list-langs for " + language,
+            "OCR motoru başlatılamadı. Veri bütünlüğünü ve görüntüyü denetleyin: "
+            + language,
         )
     finally:
         if process.poll() is None:
@@ -136,6 +195,8 @@ def recognize(image, language, check, rotation=0, profile=None, filtering="contr
 
 
 def perform(p, op, a, check, emit):
+    if op == "ocr-check":
+        return readiness(p)
     from PIL import Image
 
     path = directory(p, "imports") / a["file"]

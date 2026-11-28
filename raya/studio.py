@@ -10,14 +10,64 @@ from .core import digest, identifier, propose, require, text_field
 from .dependencies import TURKISH
 
 
+CHART_EXAMPLE = dict(
+    name="grafik",
+    kind="bar",
+    title="Ölçümler",
+    x="Örnek",
+    y="Değer",
+    labels=["A", "B", "C"],
+    values=[7, 12, 3],
+    format="png",
+)
+
 CATALOG = {
-    **{op:("evolution",perms,example) for op,perms,example in [
-      ("evolution-health",["profile.inspect"],{}),("evolution-config",["autonomy.configure"],{"level":1,"repair_catalog":False}),
-      ("evolution-repair",["profile.cache"],{}),("evolution-undo",["profile.cache"],{}),
-      ("evolution-skill",["method.activate"],{"name":"health"}),("evolution-use",["profile.read"],{"name":"health"}),
-      ("evolution-delete",["method.delete"],{"name":"health"}),
-      ("engineering-impact",["source.read"],{"target":"voice"}),("engineering-repair",["git.worktree","restricted.test"],{"target":"task-id"})]},
-    "gemini-live": ("live_session", ["external.audio.gemini","audio.input","audio.output"], {"route":"gemini","seconds":30,"voice":"Aoede","binding":""}),
+    "omni-account-check": ("intelligence", ["network.quota"], {"route": "omni"}),
+    "official-doc": (
+        "evolution_support",
+        ["network.official-document", "profile.reference"],
+        {"topic": "tesseract"},
+    ),
+    "update-stage": (
+        "evolution_support",
+        ["git.read", "profile.stage"],
+        {"base": "", "commit": ""},
+    ),
+    "update-rollback": ("evolution_support", ["profile.stage"], {}),
+    "chart-export": ("charts", ["profile.export"], CHART_EXAMPLE),
+    "backup-create-export": (
+        "maintenance",
+        ["profile.backup", "profile.export"],
+        {"name": "snapshot"},
+    ),
+    "ocr-check": ("document_ocr", ["local.ocr"], {}),
+    **{
+        op: ("evolution", perms, example)
+        for op, perms, example in [
+            ("evolution-health", ["profile.inspect"], {}),
+            (
+                "evolution-config",
+                ["autonomy.configure"],
+                {"level": 1, "repair_catalog": False},
+            ),
+            ("evolution-repair", ["profile.cache"], {}),
+            ("evolution-undo", ["profile.cache"], {}),
+            ("evolution-skill", ["method.activate"], {"name": "health"}),
+            ("evolution-use", ["profile.read"], {"name": "health"}),
+            ("evolution-delete", ["method.delete"], {"name": "health"}),
+            ("engineering-impact", ["source.read"], {"target": "voice"}),
+            (
+                "engineering-repair",
+                ["git.worktree", "restricted.test"],
+                {"target": "task-id"},
+            ),
+        ]
+    },
+    "gemini-live": (
+        "live_session",
+        ["external.audio.gemini", "audio.input", "audio.output"],
+        {"route": "gemini", "seconds": 30, "voice": "Aoede", "binding": ""},
+    ),
     "install-ffmpeg": ("portable", ["network.download", "profile.install"], {}),
     "result-export": (
         "documents",

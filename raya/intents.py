@@ -10,19 +10,95 @@ from .core import require
 def interpret(p, text, now=None):
     raw = text.strip()
     lower = raw.lower().replace("i\u0307", "i")
-    if lower in ("check your system for errors","raya, check your system for errors","sistem sağlığını denetle","sistemi denetle"):
-        return studio.plan(p,"evolution-health",{})
-    if lower in ("evrim durumu","evolution status","what tasks are you currently working on?"):
+    if lower in (
+        "check your system for errors",
+        "raya, check your system for errors",
+        "sistem sağlığını denetle",
+        "sistemi denetle",
+    ):
+        return studio.plan(p, "evolution-health", {})
+    if lower in (
+        "evrim durumu",
+        "evolution status",
+        "what tasks are you currently working on?",
+    ):
         from .evolution import report
+
         return report(p)
     if lower.startswith(("canlı ses ", "live voice ")):
         from .live_session import proposal
+
         parts = raw.split()
         require(3 <= len(parts) <= 5, "Canlı ses ROTA [saniye] [ses]")
-        return proposal(p, parts[2], int(parts[3]) if len(parts)>3 else 30, parts[4] if len(parts)>4 else "Aoede")
+        return proposal(
+            p,
+            parts[2],
+            int(parts[3]) if len(parts) > 3 else 30,
+            parts[4] if len(parts) > 4 else "Aoede",
+        )
+    if lower.startswith(("hafızamla sor:", "ask with memory:")):
+        from . import context
+
+        query, sep, ask = raw.partition(":")[2].partition("|")
+        require(sep and query.strip() and ask.strip(), "Hafıza araması | soru")
+        rows = context.search(p, query.strip())
+        require(rows, "Onaylanmış ilgili hafıza kaydı yok")
+        import json
+
+        prompt = json.dumps(
+            dict(
+                question=ask.strip(),
+                approved_memory=[r["text"][:400] for r in list(rows.values())[:4]],
+            ),
+            ensure_ascii=False,
+        )
+        return context.prepare(p, prompt, stream=True)
+    speech = re.fullmatch(
+        r"(?:create a chart using|grafik çiz) ([a-zçğıöşü0-9 ,]+)", lower
+    )
+    if speech:
+        words = {
+            "one": 1,
+            "two": 2,
+            "three": 3,
+            "four": 4,
+            "five": 5,
+            "six": 6,
+            "seven": 7,
+            "eight": 8,
+            "nine": 9,
+            "ten": 10,
+            "twelve": 12,
+            "bir": 1,
+            "iki": 2,
+            "üç": 3,
+            "yedi": 7,
+            "on iki": 12,
+        }
+        t = speech[1].replace("on iki", "12").replace(",", " ").split()
+        if all(w.isdecimal() or w in words or w in ("and", "ve") for w in t):
+            vals = [str(words.get(w, w)) for w in t if w not in ("and", "ve")]
+            if vals:
+                return interpret(p, "Grafik çiz: " + ", ".join(vals), now)
+    if lower.startswith(("görseli sor:", "ask image:")):
+        from . import engine, files, cloud
+
+        require(cloud.strict(p), "Sıkı harcama politikası gerekli")
+        parts = [v.strip() for v in raw.partition(":")[2].split("|", 2)]
+        require(len(parts) == 3, "ROTA | DOSYA | SORU")
+        route, name, prompt = parts
+        return engine.prepare(
+            p,
+            dict(
+                route=route,
+                prompt=prompt,
+                image=dict(file=name, sha256=files.imported_digest(p, name)),
+            ),
+        )
     if lower.startswith(("hafızamda ", "recall ")):
         from .context import search
-        return {"memory":search(p,raw.split(maxsplit=1)[1])}
+
+        return {"memory": search(p, raw.split(maxsplit=1)[1])}
     if lower == "/core" or lower.startswith("/core "):
         from .core_commands import interpret as core_command
 
@@ -106,9 +182,24 @@ def interpret(p, text, now=None):
     if lower in ("son çıktıyı masaüstüne kaydet", "save last output to my desktop"):
         from .files import recent, proposal
 
-        row = next((r for r in recent(p) if r["location"] == "exports"), None)
-        require(row, "No profile output to transfer")
-        return proposal(p, "file-copy", "desktop", row["name"])
+        from . import files
+        import hashlib
+
+        row = p.get("artifact_context", "completed")
+        require(
+            row and p.get("requests", row["receipt"], {}).get("state") == "completed",
+            "Tamamlanmış bir dosyayı seçin",
+        )
+        path = files.directory(p, "exports") / files.filename(row["file"])
+        before = files.stamp(path)
+        with path.open("rb") as stream:
+            require(
+                hashlib.file_digest(stream, "sha256").hexdigest() == row["sha256"],
+                "Tamamlanan çıktı değişti",
+            )
+        req = proposal(p, "file-copy", "desktop", row["file"])
+        require(req["content"]["version"] == before, "Çıktı aktarımdan önce değişti")
+        return req
     from . import context
 
     for prefix, fn in (
@@ -196,6 +287,47 @@ def interpret(p, text, now=None):
         if not sep:
             return {"clarification": "Uzman ve soru belirtin", "roles": context.ROLES}
         return context.prepare(p, ask.strip(), role=role.strip())
+    from .calendar_rules import parse as parse_time
+
+    rule = parse_time(raw, now)
+    if rule:
+        return studio.plan(p, "schedule", rule)
+    if lower in ("yedek al", "create backup"):
+        return studio.plan(
+            p, "backup-create-export", dict(name="snapshot-" + uuid4().hex[:12])
+        )
+    if lower in ("ocr sorununu tanıla", "diagnose the ocr problem"):
+        return studio.plan(p, "ocr-check", {})
+    graph = re.fullmatch(
+        r"(çubuk|çizgi|pasta|dağılım|bar|line|pie|scatter) (?:grafik|chart)(?: (png|pdf))?\s*:\s*([0-9.,; +\-]+)",
+        lower,
+    )
+    if graph:
+        from .charts import EXAMPLE
+
+        kind = {
+            "çubuk": "bar",
+            "çizgi": "line",
+            "pasta": "pie",
+            "dağılım": "scatter",
+        }.get(graph[1], graph[1])
+        data = (
+            [[float(n) for n in pair.split(",")] for pair in graph[3].split(";")]
+            if kind == "scatter"
+            else [float(n) for n in re.split(r"[,;\s]+", graph[3]) if n]
+        )
+        return studio.plan(
+            p,
+            "chart-export",
+            dict(
+                EXAMPLE,
+                kind=kind,
+                name="grafik-" + uuid4().hex[:8],
+                values=data,
+                labels=[str(i + 1) for i in range(len(data))],
+                format=graph[2] or "png",
+            ),
+        )
     chart = re.fullmatch(
         r"(?:grafik(?: oluştur| çiz)?|(?:create (?:a )?)?chart(?: from these numbers)?)\s*[: ]\s*([-+\d.,;\s]+)",
         lower,

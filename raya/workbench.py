@@ -28,6 +28,12 @@ LABELS = {
 LABELS.update(
     {
         "dashboard": "Stüdyo ana sayfası",
+        "evolution-health": "Evrim merkezi",
+        "evolution-config": "Özerklik ayarları",
+        "chart-export": "Grafiği dışa aktar",
+        "backup-create-export": "Yedek oluştur ve dışa aktar",
+        "ocr-check": "OCR tanısı",
+        "gemini-live": "Gemini canlı ses",
         "core-change": "Çekirdek işlemi",
         "desktop-sequence": "Masaüstü adımları",
         "diagnostics": "Sistem tanısı",
@@ -118,7 +124,10 @@ def transfer(app, importing):
         target = Path(dest).name
     try:
         if where is None:
-            raise ValueError("Masaüstü, Belgeler veya İndirilenler klasörünü seçin")
+            with app.profile.transaction():
+                where = files.pick_directory(
+                    app.profile, path.parent if importing else Path(dest).parent
+                )
         from . import dialogs
 
         replace = False
@@ -179,6 +188,7 @@ def open_panel(app, initial):
             grid = ttk.Frame(body)
             grid.pack(fill="both", expand=True)
             cards = (
+                ("Evrim merkezi", "evolution-health"),
                 ("Ekran ve OCR", "ocr"),
                 ("Kamera analizi", "camera"),
                 ("El hareketleri", "gesture"),
@@ -207,6 +217,60 @@ def open_panel(app, initial):
         ttk.Label(body, text="İzinler · " + ", ".join(studio.CATALOG[op][1])).pack(
             anchor="w"
         )
+        if op == "evolution-health":
+            from .presentation import center
+
+            center(app, body)
+            return
+        if op == "schedule":
+            from datetime import date, datetime, timedelta
+            from .intents import interpret
+
+            phrase = tk.StringVar(body, value="1 dakika sonra hatırlat: Hatırlatma")
+            ttk.Label(body, text="Ne zaman ve ne hatırlatayım?").pack(anchor="w")
+            ttk.Entry(body, textvariable=phrase).pack(fill="x")
+            ttk.Button(
+                body,
+                text="İsteği incele",
+                command=lambda: app.operator.submit(phrase.get()),
+            ).pack(anchor="w")
+            row = ttk.Frame(body)
+            row.pack(fill="x")
+            day = tk.StringVar(row, value=str(date.today() + timedelta(days=1)))
+            clock = tk.StringVar(row, value="09:00")
+            msg = tk.StringVar(row, value="Hatırlatma")
+            for label, var in (
+                ("Tarih (YYYY-MM-DD)", day),
+                ("Saat", clock),
+                ("Bildirim", msg),
+            ):
+                ttk.Label(row, text=label).pack(side="left")
+                ttk.Entry(row, textvariable=var, width=14).pack(side="left")
+
+            def schedule_date():
+                from uuid import uuid4
+
+                try:
+                    at = datetime.fromisoformat(day.get() + "T" + clock.get())
+                    if at <= datetime.now():
+                        raise ValueError("Gelecek bir saat seçin")
+                    review(
+                        app,
+                        "schedule",
+                        dict(
+                            studio.example("schedule"),
+                            name="reminder-" + uuid4().hex[:8],
+                            at=int(at.timestamp()),
+                            message=msg.get(),
+                        ),
+                    )
+                except ValueError as exc:
+                    app.operator.error(exc)
+
+            ttk.Button(
+                body, text="Seçili tarihte hatırlat", command=schedule_date
+            ).pack(anchor="w")
+            return
         if op == "workspace":
             workspace_builder(app, body)
             return
@@ -302,7 +366,12 @@ def open_panel(app, initial):
 
         def submit():
             try:
-                review(app, op, arguments())
+                args = arguments()
+                if op == "gemini-live":
+                    from .live_session import binding
+
+                    args["binding"] = binding(app.profile, args["route"])
+                review(app, op, args)
             except ValueError as e:
                 app.operator.error(e)
 

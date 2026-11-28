@@ -37,10 +37,41 @@ def filename(name):
     return name
 
 
+def pick_directory(p, path):
+    path = Path(path)
+    require(
+        path.is_absolute()
+        and path == path.resolve(strict=True)
+        and path.is_dir()
+        and path != Path(path.anchor)
+        and not any(part.startswith(".") for part in path.parts)
+        and not path.is_relative_to(p.directory)
+        and not path.is_relative_to(Path(__file__).resolve().parent.parent),
+        "Choose a user document directory outside protected locations",
+    )
+    require(
+        len(p.all("picked_directories")) < 64 or p.get("picked_directories", str(path)),
+        "Folder grant limit",
+    )
+    key = "selected:" + str(path)
+    st = path.stat()
+    p.put("picked_directories", str(path), [st.st_dev, st.st_ino])
+    return key
+
+
 def directory(p, location):
     if location in ("imports", "exports"):
         path = child(p.directory, location, directory=True)
         path.mkdir(mode=0o700, exist_ok=True)
+    elif isinstance(location, str) and location.startswith("selected:"):
+        path = Path(location[9:])
+        record = p.get("picked_directories", str(path))
+        require(
+            record and path.is_absolute() and path.is_dir(),
+            "Choose destination using the file picker",
+        )
+        st = path.stat()
+        require(record == [st.st_dev, st.st_ino], "Selected folder changed")
     else:
         require(location in LOCATIONS, "Select Desktop, Documents or Downloads")
         path = Path.home() / LOCATIONS[location]
@@ -109,7 +140,8 @@ def validate_args(op, a):
         {"location", "source", "name", "version"}
         <= set(a)
         <= {"location", "source", "name", "version", "replace_sha256"}
-        and a["location"] in LOCATIONS,
+        and isinstance(a["location"], str)
+        and (a["location"] in LOCATIONS or a["location"].startswith("selected:")),
         "Invalid transfer",
     )
     if "replace_sha256" in a:
@@ -134,6 +166,7 @@ def validate_args(op, a):
 def proposal(p, op, location, name, target=None, replace=False):
     from .studio import plan
 
+    directory(p, location)
     src = directory(p, location if op == "file-import" else "exports") / filename(name)
     args = dict(
         location=location,
@@ -230,6 +263,8 @@ def recent(p, query=""):
                     location=root,
                     name=item.name,
                     bytes=identity[2],
+                    type=item.suffix.lower()[1:],
+                    path=str(item),
                     modified_ns=identity[3],
                 )
             )

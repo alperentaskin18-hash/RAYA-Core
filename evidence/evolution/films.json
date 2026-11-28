@@ -1,0 +1,74 @@
+[
+  {
+    "prompt": "18 saniyelik teleskop filmi oluştur",
+    "render_seconds": 6.24,
+    "file": "ilk-isik.mp4",
+    "frames": 432,
+    "fps": 24,
+    "seconds": 18,
+    "size": [
+      1280,
+      720
+    ],
+    "sha256": "14a14009ef21671f2ab875c861fee7c4085bd7cb2e8a5312d96d1cece7725bbe",
+    "bytes": 1503529,
+    "assets": [],
+    "streams": [
+      {
+        "codec_type": "video",
+        "width": 1280,
+        "height": 720,
+        "duration": "18.000000",
+        "nb_frames": "432"
+      }
+    ]
+  },
+  {
+    "prompt": "24 saniyelik deniz feneri filmi oluştur",
+    "render_seconds": 4.41,
+    "file": "kiyi-isareti.mp4",
+    "frames": 576,
+    "fps": 24,
+    "seconds": 24,
+    "size": [
+      1080,
+      1920
+    ],
+    "sha256": "46bd99450f6a744fa38ee04413772d72c2d021c86987a0b4a80c1927798a517a",
+    "bytes": 1828585,
+    "assets": [],
+    "streams": [
+      {
+        "codec_type": "video",
+        "width": 1080,
+        "height": 1920,
+        "duration": "24.000000",
+        "nb_frames": "576"
+      }
+    ]
+  },
+  {
+    "prompt": "18 saniyelik sis filmi oluştur",
+    "render_seconds": 15.55,
+    "file": "sis-gecidi.mp4",
+    "frames": 432,
+    "fps": 24,
+    "seconds": 18,
+    "size": [
+      1280,
+      720
+    ],
+    "sha256": "ded63a378b09c1c2da3faae22fb4ea4ff5e0166d19771e27bbc35877c1d16c01",
+    "bytes": 850879,
+    "assets": [],
+    "streams": [
+      {
+        "codec_type": "video",
+        "width": 1280,
+        "height": 720,
+        "duration": "18.000000",
+        "nb_frames": "432"
+      }
+    ]
+  }
+]

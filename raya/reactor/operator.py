@@ -15,7 +15,7 @@ from ..core import Profile
 from . import services
 
 
-def execute(directory, ident, fingerprint, allow, out, stopping):
+def execute(directory, ident, fingerprint, allow, out, stopping, muted=None):
     p = Profile(directory)
     try:
 
@@ -39,6 +39,7 @@ def execute(directory, ident, fingerprint, allow, out, stopping):
             else None
         )
         emit.preview = preview
+        emit.muted = muted
         with p.transaction():
             result = services.review(
                 p,
@@ -69,22 +70,26 @@ class Operator:
         self.proc = None
         self.output = queue.Queue(maxsize=64)
         self.stopping = threading.Event()
+        self.muted = threading.Event()
         self.active = None
         self.capture_indicator = None
         self.hidden_preview = None
         self.owned = set()
         self.log = ""
+        self.details = ""
         self.timer = None
         self.done = None
         self.existing_request = None
         self.control_command = None
 
     def show(self, value, append=False):
-        text = (
-            value
-            if isinstance(value, str)
-            else json.dumps(value, ensure_ascii=False, indent=2)
-        )
+        from ..presentation import describe
+
+        if not isinstance(value, str):
+            self.details = json.dumps(
+                services.visible(self.p, value), ensure_ascii=False, indent=2
+            )[:65536]
+        text = value if isinstance(value, str) else describe(value)
         self.log = services.visible(
             self.p, (self.log + ("" if append else "\n") + text)[-65536:]
         )
@@ -93,6 +98,31 @@ class Operator:
             self.window.title("R.A.Y.A • Konuşma ve işlem sonuçları")
             self.box = tk.Text(self.window, wrap="word", width=80, height=22)
             self.box.pack(fill="both", expand=True)
+
+            def details():
+                raw = tk.Toplevel(self.window)
+                raw.title("Teknik ayrıntılar")
+                area = tk.Text(raw, wrap="word")
+                area.pack(fill="both", expand=True)
+                area.insert("1.0", self.details)
+                area.configure(state="disabled")
+
+            ttk.Button(self.window, text="Teknik ayrıntılar", command=details).pack()
+
+            def mute():
+                if self.muted.is_set():
+                    self.muted.clear()
+                    self.mute_button.configure(text="Canlı mikrofonu sustur")
+                else:
+                    self.muted.set()
+                    self.mute_button.configure(text="Mikrofonu aç")
+
+            self.mute_button = ttk.Button(
+                self.window, text="Canlı mikrofonu sustur", command=mute
+            )
+            self.mute_button.pack()
+            self.progress = ttk.Label(self.window, text="")
+            self.progress.pack()
             ttk.Button(
                 self.window, text="İsteği iptal et", command=self.cancel_active
             ).pack()
@@ -172,6 +202,7 @@ class Operator:
                     allow,
                     self.output,
                     self.stopping,
+                    self.muted,
                 ),
                 name="reactor-approval",
             )
@@ -299,7 +330,16 @@ class Operator:
                 label.image = ImageTk.PhotoImage(value, master=panel)
                 label.configure(image=label.image)
             elif kind == "delta":
-                self.show(value, True)
+                import re
+
+                match = re.fullmatch(r"(\d+) / (\d+) s\s*", str(value))
+                if match and self.window and self.window.winfo_exists():
+                    progress, total = map(int, match.groups())
+                    self.progress.configure(
+                        text=f"Üretim · {progress}/{total} s · %{round(progress * 100 / max(1, total))}"
+                    )
+                else:
+                    self.show(value, True)
             elif kind == "error":
                 self.error(value)
             else:
@@ -309,6 +349,13 @@ class Operator:
                     self.done(value)
                 else:
                     self.show(value)
+                    if self.active:
+                        from ..presentation import preview
+
+                        try:
+                            preview(self.a, self.p.get("requests", self.active, {}))
+                        except (OSError, ValueError) as exc:
+                            self.error(exc)
                     if (
                         self.active
                         and isinstance(value, dict)

@@ -8,6 +8,16 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+evidence/evolution/films.json
+evidence/evolution/ilk-isik.mp4
+evidence/evolution/kiyi-isareti.mp4
+evidence/evolution/sis-gecidi.mp4
+raya/calendar_rules.py
+raya/charts.py
+raya/evolution_support.py
+raya/intelligence.py
+raya/presentation.py
+raya/story_language.py
 raya/engineering.py
 raya/evolution.py
 raya/live_session.py
