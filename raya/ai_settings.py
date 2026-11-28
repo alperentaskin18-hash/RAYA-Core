@@ -33,7 +33,7 @@ def remove_route(root, profile, name):
 
 def open_settings(root, profile, *, initial=None, adding=False, changed=None):
     window = tk.Toplevel(root)
-    window.title("AI providers")
+    window.title("AI sağlayıcıları")
     box = ttk.Frame(window, padding=12)
     box.pack(fill="both", expand=True)
     box.columnconfigure(1, weight=1)
@@ -69,20 +69,20 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
         widget.grid(row=row, column=1, sticky="ew")
         return widget
 
-    picker = field(0, "Route name", alias, list(routes), True)
-    service = field(1, "Provider", provider, list(HOSTS))
+    picker = field(0, "Rota adı", alias, list(routes), True)
+    service = field(1, "Sağlayıcı", provider, list(HOSTS))
     models = field(2, "Model ID • listeden seçin veya yazın", model, [], True)
-    port_field = field(3, "Loopback port", port)
-    field(4, "Context token limit", context)
+    port_field = field(3, "Yerel bağlantı noktası", port)
+    field(4, "Bağlam sınırı", context)
     options = ttk.Frame(box)
     options.grid(row=5, columnspan=2)
     for name, var in features.items():
         ttk.Checkbutton(options, text=name.title(), variable=var).pack(side="left")
-    field(7, "Preferred route", preferred, ["auto", *routes], True)
-    field(8, "Output token limit", limits["max_output_tokens"])
-    field(9, "Request token budget", limits["budget"])
-    field(10, "Retries per route", limits["retries"])
-    ttk.Checkbutton(box, text="Offline (local providers only)", variable=offline).grid(
+    field(7, "Tercih edilen rota", preferred, ["auto", *routes], True)
+    field(8, "Çıktı token sınırı", limits["max_output_tokens"])
+    field(9, "İstek token bütçesi", limits["budget"])
+    field(10, "Rota başına deneme", limits["retries"])
+    ttk.Checkbutton(box, text="Çevrimdışı (yalnızca yerel)", variable=offline).grid(
         row=11, columnspan=2, sticky="w"
     )
 
@@ -163,7 +163,7 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
                 changed()
             window.destroy()
         except (ValueError, TypeError, KeyError) as exc:
-            messagebox.showerror("Settings", str(exc), parent=window)
+            messagebox.showerror("Ayarlar", str(exc), parent=window)
 
     def credential():
         name = provider.get()
@@ -220,7 +220,7 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
     load()
     buttons = ttk.Frame(box)
     buttons.grid(row=12, columnspan=2, sticky="ew")
-    ttk.Button(buttons, text="Store API key", command=credential).pack(side="left")
+    ttk.Button(buttons, text="API anahtarını sakla", command=credential).pack(side="left")
     if not adding:
-        ttk.Button(buttons, text="Remove route", command=remove).pack(side="left")
-    ttk.Button(buttons, text="Save settings", command=save).pack(side="right")
+        ttk.Button(buttons, text="Rotayı kaldır", command=remove).pack(side="left")
+    ttk.Button(buttons, text="Ayarları kaydet", command=save).pack(side="right")

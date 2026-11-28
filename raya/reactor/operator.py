@@ -28,7 +28,7 @@ def execute(directory, ident, fingerprint, allow, out, stopping):
 
         with p.transaction():
             result = services.review(
-                p, ident, fingerprint, allow and not stopping.is_set(), emit
+                p, ident, fingerprint, allow and not stopping.is_set(), emit, stop=stopping
             )
         value = services.visible(
             p, {k: result[k] for k in ("state", "result", "error") if k in result}

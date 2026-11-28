@@ -216,14 +216,14 @@ def command(p, text):
         ) from exc
 
 
-def review(p, ident, fingerprint, allow, emit=None):
+def review(p, ident, fingerprint, allow, emit=None, *, stop=None):
     req = p.get("requests", ident)
     require(req and req["digest"] == fingerprint, "İstek değişti")
     if allow:
         require(not protected(p, req), "Korunan istek")
         require(
             req["operation"]
-            in {"run", "install", "remove", "dev-commit", "ai-generate"},
+            in {"studio","run", "install", "remove", "dev-commit", "ai-generate"},
             "Bu işlem için özel Core onay arayüzünü kullanın.",
         )
         if req["operation"] == "ai-generate":
@@ -231,11 +231,14 @@ def review(p, ident, fingerprint, allow, emit=None):
                 cloud.strict(p) and req["content"].get("zero_cost"),
                 "Sıfır maliyet onayı gerekli",
             )
-    return decide(p, ident, fingerprint, allow, emit)
+    return decide(p, ident, fingerprint, allow, emit, stop=stop)
 
 
 def cancel(p, ident):
     req = p.get("requests", ident)
+    if req and req["operation"]=="studio":
+        from ..studio import cancel as cancel_studio
+        return cancel_studio(p,ident)
     if req and req["operation"] == "ai-generate":
         return engine.cancel(p, ident)
     if req:

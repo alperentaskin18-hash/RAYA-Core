@@ -15,7 +15,7 @@ def open_center(root, p, *, background=None, changed=None):
         root.children["cloud"].lift()
         return
     panel = tk.Toplevel(root, name="cloud")
-    panel.title("AI control center")
+    panel.title("AI kontrol merkezi")
     box = ttk.Frame(panel, padding=8)
     box.pack(fill="both", expand=True)
     state = tk.StringVar(panel)
@@ -163,18 +163,18 @@ def open_center(root, p, *, background=None, changed=None):
 
     ttk.Button(
         row,
-        text="Routes",
+        text="Rotalar",
         command=lambda: open_settings(panel, p, changed=routes_changed),
     ).pack(side="left")
-    ttk.Button(row, text="Store key", command=credential).pack(side="left")
+    ttk.Button(row, text="Anahtarı sakla", command=credential).pack(side="left")
     ttk.Button(
         row,
-        text="Test & discover",
+        text="Bağlan ve keşfet",
         command=lambda: execute("cloud-discover", {"route": alias.get()}),
     ).pack(side="left")
-    ttk.Button(row, text="Refresh usage", command=refresh).pack(side="left")
+    ttk.Button(row, text="Kullanımı yenile", command=refresh).pack(side="left")
     ttk.Button(
-        row, text="Enable strict", command=lambda: execute("cloud-init", {})
+        row, text="Sıkı modu etkinleştir", command=lambda: execute("cloud-init", {})
     ).pack(side="left")
     actions = (
         "cloud-catalog",

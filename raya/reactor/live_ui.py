@@ -225,6 +225,10 @@ class LiveApp:
             except (AttributeError, OSError):
                 pass
         self.root = tk.Tk()
+        from ..studio_hud import theme
+        theme(self.root)
+        self.next_profile=None
+        self.profile_name=profile.directory.name
         self.root.title("R.A.Y.A • REACTOR HUD V6.1 — Canlı donanım")
         # Keep the command bar reachable when the windowed desktop is smaller
         # than the reference artwork. layout() scales both drawing and hitboxes.
@@ -546,7 +550,7 @@ class LiveApp:
 
     def static_text(self):
         self.canvas.delete("ui")
-        self.text(1431, 38, "Yerel Core", 15, ICE, "center", True)
+        self.text(1431, 38, self.profile_name[:15], 15, ICE, "center", True)
         self.text(178, 886, "Yerel izleme  |  Konuşma ve sonuçlar", 15, ICE)
         self.draw_wave(self.wave)
         if self.selected != "Ana Sayfa":
@@ -555,8 +559,15 @@ class LiveApp:
         routes = list(data["routes"].items())
         for i, y in enumerate((430, 479, 528)):
             alias, r = routes[i] if i < len(routes) else ("—", {})
+            self.canvas.create_rectangle(*self.rect((39,y-18,89,y+18)),fill="#061824",outline="",tags="ui")
+            provider=r.get("provider","")
+            self.text(65,y,{"omniroute":"∞","gemini":"✦","ollama":"OL","openrouter":"OR"}.get(provider,provider[:2].upper()),16,CY,"center",True)
             self.text(94, y, alias[:16], 16, WHITE, bold=True)
-            self.text(247, y, r.get("state", "Yapılandırılmadı")[:26], 15, MUT)
+            detail=r.get("state","Yapılandırılmadı")
+            status=detail if detail in {"Katalog hazır","Onay gerekli","Keşif bekleniyor","Yapılandırılmadı","Çevrimdışı","Anahtar eksik"} else "Keşfi kontrol et"
+            item=self.text(247,y,status,15,MUT)
+            self.canvas.tag_bind(item,"<Enter>",lambda _,value=detail:self.toast(value))
+
         self.canvas.create_oval(
             *self.rect((56, 630, 157, 731)),
             outline="#143d52",
@@ -889,7 +900,10 @@ class LiveApp:
     def click(self, e):
         x = (e.x - self.ox) / self.s
         y = (e.y - self.oy) / self.s
-        if 944 < x < 1217 and 866 < y < 906:
+        if 1376 <= x <= 1488 and 20 <= y <= 55:
+            from ..studio_hud import switch
+            switch(self)
+        elif 944 < x < 1217 and 866 < y < 906:
             self.change_weather_city()
         elif 1438 < x < 1518 and 779 < y < 834:
             self.submit()

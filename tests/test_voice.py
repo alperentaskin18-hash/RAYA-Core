@@ -331,15 +331,15 @@ class VoiceTests(unittest.TestCase):
             widgets = list(panel.winfo_children())
             buttons = {w.cget("text"): w for w in widgets[-1].winfo_children()}
             entry = next(w for w in widgets if w.winfo_class() == "TEntry")
-            buttons["Enable session"].invoke()
+            buttons["Oturumu etkinleştir"].invoke()
             self.assertFalse(record)
-            buttons["Enable session"].invoke()
+            buttons["Oturumu etkinleştir"].invoke()
             until(lambda: bool(record), "capture start")
             record[0]("final", "background words")
             record[0]("final", "hey raya hello")
             until(lambda: entry.get() == "hello", "wake transcript")
             self.assertFalse(self.p.all("requests"))
-            buttons["Review turn"].invoke()
+            buttons["İsteği incele"].invoke()
             until(playing.is_set, "approved reply playback")
             record[0]("partial", "hey raya")
             until(interrupted.is_set, "barge-in")
@@ -356,9 +356,9 @@ class VoiceTests(unittest.TestCase):
             ):
                 record[0]("final", "hey raya copy hello")
                 until(lambda: entry.get() == "copy hello", "clipboard transcript")
-                buttons["Review turn"].invoke()
+                buttons["İsteği incele"].invoke()
                 until(lambda: bool(copies), "approved clipboard action")
                 self.assertEqual(
                     copies, [(threading.get_ident(), "copy", {"text": "hello"})]
                 )
-            buttons["End session"].invoke()
+            buttons["Oturumu bitir"].invoke()

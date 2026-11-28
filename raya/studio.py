@@ -1,0 +1,96 @@
+"""Local workspaces and individually approved studio operations."""
+import importlib
+import json
+import math
+import time
+
+from . import vault
+from .core import digest, identifier, propose, require, text_field
+
+# Every selectable operation names a trusted module and its exact permission set.
+CATALOG = {
+    "workspace": ("studio", ["profile.write"], {"name":"project","components":[
+        {"kind":"panel","label":"Proje özeti","value":"Yerel çalışma alanı"},
+        {"kind":"chart","label":"Ölçümler","value":[2,5,3]},
+        {"kind":"form","label":"Başlık","value":""}]}),
+}
+
+
+def validate_workspace(a):
+    require(a.keys() == {"name","components"}, "invalid workspace")
+    identifier(a["name"], "workspace")
+    items = a["components"]
+    require(isinstance(items,list) and 1 <= len(items) <= 16, "1–16 components required")
+    for item in items:
+        require(isinstance(item,dict) and item.keys()=={"kind","label","value"}, "invalid component")
+        text_field(item["label"], "label", 64)
+        kind, v = item["kind"], item["value"]
+        if kind == "chart":
+            require(isinstance(v,list) and 1 <= len(v) <= 128 and all(type(n) in (int,float) and abs(n)<=1e12 for n in v),"invalid chart")
+        elif kind == "preview":
+            import re
+            require(isinstance(v,str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}\.png",v),"select a profile PNG")
+        else:
+            require(kind in ("panel","form") and isinstance(v,str) and len(v)<=2048,"invalid text component")
+
+
+def validate(op, a):
+    require(op in CATALOG and isinstance(a,dict) and len(json.dumps(a))<=65536,"invalid operation")
+    module=importlib.import_module("." + CATALOG[op][0], __package__)
+    if op == "workspace":
+        validate_workspace(a)
+    else:
+        module.validate_args(op,a)
+    return module
+
+
+def epoch(p):
+    return p.get("studio_control","epoch",0)
+
+
+def plan(p, op, a):
+    validate(op,a)
+    require(not any(vault.contains(a,s) for s in vault.values(p)), "protected value")
+    return propose(p,"studio",op,a,digest(epoch(p)),CATALOG[op][1])
+
+
+def cancel(p, token):
+    req=p.get("requests",token)
+    require(req and req["operation"]=="studio" and req["state"] in ("pending","in_progress"),"inactive studio request")
+    if req["state"]=="pending":
+        req["state"]="cancelled"
+        p.put("requests",token,req)
+    else:
+        p.put("studio_cancel",token,True)
+    return {"id":token,"state":"cancellation_requested" if req["state"]=="in_progress" else "cancelled"}
+
+
+def halt(p):
+    p.put("studio_control","epoch",epoch(p)+1)
+    return {"epoch":epoch(p)}
+
+
+def execute(p,req,emit,stop):
+    from .engine import Cancelled
+    op,a=req["destination"],req["content"]
+    module=validate(op,a)
+    def check():
+        if (stop and stop.is_set()) or digest(epoch(p))!=req["baseline"] or p.get("studio_cancel",req["request_id"]):
+            raise Cancelled("İşlem durduruldu")
+    check()
+    if op=="workspace":
+        p.put("workspaces",a["name"],a)
+        return {"workspace":a["name"]}
+    return module.perform(p,op,a,check,emit)
+
+
+def command(p,cmd,a):
+    if cmd=="studio-plan":
+        return plan(p,a["operation"],a["arguments"])
+    if cmd=="studio-stop":
+        return halt(p)
+    if cmd=="studio-cancel":
+        return cancel(p,a["id"])
+    if cmd=="studio-status":
+        return {"operations":{op:ex for op,(_,_,ex) in CATALOG.items()},"workspaces":list(p.all("workspaces")),"epoch":epoch(p)}
+    raise ValueError("unknown studio command")

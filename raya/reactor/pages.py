@@ -300,9 +300,8 @@ class Pages:
             if i < 3:
                 self.line([(x + 210, 403), (x + 258, 403)], "#1b9bc3", 2)
                 self.text(x + 234, 387, "›", 24, CY, anchor="center")
-        self.text(
-            568, 535, "Özel akış tasarımcısı kullanılamıyor", 17, MUT, anchor="center"
-        )
+        from ..studio_hud import open_studio
+        self.button((364,508,772,562),"Çalışma stüdyosu",lambda:open_studio(self.a))
         self.panel(1128, 176, 1623, 735, "YÜRÜTME DETAYI")
         rows = [r for r in self.task_rows() if r[0] == "tasks"]
         for i, (_, ident, title, phase) in enumerate(rows[:4]):
