@@ -9,6 +9,7 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    "stickman": ("media_studio",["profile.export","local.render"],{"name":"signal-keeper","seconds":30,"fps":24,"format":"mp4"}),
     "flow-create": ("flows",["workflow.write"],{"name":"brief","scope":["local.compute"],"steps":[{"operation":"agents","arguments":{"text":"Yerel görev. Sonucu incele.","budget":12000}}]}),
     "flow-rollback": ("flows",["profile.rollback"],{"name":"brief","request":"receipt-id"}),
     "schedule": ("scheduler",["profile.write","notification.local"],{"name":"reminder","message":"Mola zamanı","kind":"reminder","at":0,"interval":0,"threshold":85}),

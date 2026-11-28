@@ -81,3 +81,9 @@ class Studio(unittest.TestCase):
         self.assertEqual(act("status")["workflow"]["state"],"completed")
         self.run_op("flow-rollback",{"name":"build","request":r["id"]})
         self.assertIsNone(self.p.get("workspaces","project"))
+
+    def test_character_keyframes(self):
+        from raya.motion import stick_frame
+        cfg=studio.CATALOG["stickman"][2]
+        self.assertNotEqual(stick_frame(1,.2,cfg).tobytes(),stick_frame(2,.8,cfg).tobytes())
+        with self.assertRaises(ValueError):self.proposal("stickman",dict(cfg,keyframes=[[0,1],[0,.1]]))
