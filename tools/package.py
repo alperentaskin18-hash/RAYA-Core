@@ -8,6 +8,15 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+STUDIO.md
+evidence/mega01/01-home.png
+evidence/mega01/05-workflows.png
+evidence/mega01/acceptance.json
+evidence/mega01/measurements.json
+evidence/mega01/studio.png
+evidence/mega01/workspace.png
+raya/dialogs.py
+tools/studio_acceptance.py
 evidence/mega01/listening-valley.json
 evidence/mega01/listening-valley.mp4
 raya/cinema.py

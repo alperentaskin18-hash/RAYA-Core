@@ -13,3 +13,9 @@ The voice engine, its PCM fixtures and Tk acceptance checks were written for thi
 The cloud control center, quota ledger, OAuth fixtures, development harness and three acceptance targets were written for this repository. The targets contain a feature stub, a seeded defect and an optimization baseline. The orchestration tests use synthetic provider evidence and a separate identity-function fixture. Git and Linux libseccomp are operator-supplied system components. Optional WSL provides the Linux environment on Windows. See the [cloud control guide](CLOUD.md) for protocol references.
 
 The owner supplied the REACTOR HUD V6.1 archive for desktop integration (SHA-256 `e3cc9ad5af72882309c1bfa07c9ddb3a45760cabfb7df599d82cf38adc981f8a`). The renderer, live UI, Turkish page layouts and weather client originate from that archive. The three PNG assets are byte-identical copies. The adapter, desktop acceptance harness and screenshots were produced for this integration. The archive supplied no separate license document or asset authorship record. Public redistribution of the supplied artwork and derivative screenshots requires owner-confirmed rights.
+
+### Studio update
+
+The Studio modules, tests, storyboards, rig, scene functions and three demonstration films were developed in this checkout. The films contain procedural graphics and locally rendered text. They use no imported footage, model weights or narration. The HUD screenshots use the existing REACTOR assets and a temporary profile. The optional camera detector loads its cascade from the operator's OpenCV installation.
+
+The Studio extra uses NumPy, MSS, pynput and the headless OpenCV wheel. Linux input also uses python-xlib through pynput. Their binaries and associated notices remain with their respective distributions. FFmpeg and Tesseract are external executables. FFmpeg licensing depends on its build and enabled codecs. See the component inventory for the locally observed configurations.

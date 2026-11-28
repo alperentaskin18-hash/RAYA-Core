@@ -4,7 +4,7 @@ from __future__ import annotations
 import math, os, shutil, subprocess, threading, time, collections
 from pathlib import Path
 import tkinter as tk
-from tkinter import simpledialog, messagebox
+from .. import dialogs
 from .weather import Weather, clock_labels
 from PIL import Image, ImageDraw, ImageChops, ImageFilter, ImageTk
 from .pages import Pages
@@ -207,7 +207,7 @@ def clean_background():
 class LiveApp:
     NOTICE_MS = 4000
 
-    def __init__(self, profile, monitor=None, weather=None):
+    def __init__(self, profile, monitor=None, weather=None, *, profile_name=None):
         self.profile = profile
         prefs = services.prefs(profile)
         fps, fullscreen, city = prefs["fps"], prefs["fullscreen"], prefs["city"]
@@ -226,9 +226,11 @@ class LiveApp:
                 pass
         self.root = tk.Tk()
         from ..studio_hud import theme
+
         theme(self.root)
-        self.next_profile=None
-        self.profile_name=profile.directory.name
+        self.next_profile = None
+        self.profile_name = profile_name or profile.directory.name
+        self.hover_detail = ""
         self.root.title("R.A.Y.A • REACTOR HUD V6.1 — Canlı donanım")
         # Keep the command bar reachable when the windowed desktop is smaller
         # than the reference artwork. layout() scales both drawing and hitboxes.
@@ -248,7 +250,8 @@ class LiveApp:
             .crop(CORE_BOX)
         )
         from ..scheduler import Scheduler
-        self.scheduler=Scheduler(profile.directory)
+
+        self.scheduler = Scheduler(profile.directory)
         self.monitor = monitor or Monitor()
         self.weather = weather or Weather(city, weather_enabled)
         self.fps = fps
@@ -291,6 +294,9 @@ class LiveApp:
         self.root.bind("<F8>", self.stats)
         self.canvas.bind("<Configure>", self.resize)
         self.canvas.bind("<Button-1>", self.click)
+        self.canvas.bind("<Motion>", self.provider_hover)
+        self.canvas.bind("<Leave>", lambda _: self.hide_provider_detail())
+        self.root.bind_all("<Control-Shift-Escape>", self.stop_studio)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         for i, (name, _, _, _) in enumerate(v3.NAV, 1):
             self.root.bind(f"<Control-Key-{i}>", lambda e, n=name: self.navigate(n))
@@ -393,6 +399,19 @@ class LiveApp:
             height=max(1, round(31 * self.s)),
         )
 
+        self.place_workspace()
+
+    def place_workspace(self):
+        workspace = self.canvas.children.get("workspace")
+        if workspace is not None:
+            x, y = self.xy(35, 176)
+            workspace.place(
+                x=x,
+                y=y,
+                width=max(1, int(1062 * self.s)),
+                height=max(1, int(554 * self.s)),
+            )
+
     def draw_nav(self):
         self.canvas.delete("nav")
         # Render vector icons and active highlight once per navigation, not per frame.
@@ -464,7 +483,7 @@ class LiveApp:
                 self.toast("Rota değişti. Sağlayıcı listesini yenileyin.")
                 return
             if command == "cloud-quota" and route["provider"] == "omniroute":
-                key = simpledialog.askstring(
+                key = dialogs.askstring(
                     "OmniRoute kotası",
                     "Yönetim anahtarı kimliği (API anahtarı değil)",
                     parent=self.root,
@@ -526,6 +545,9 @@ class LiveApp:
         if name not in [n[0] for n in v3.NAV]:
             return
         if name != self.selected:
+            panel = self.canvas.children.get("workspace")
+            if panel is not None:
+                panel.destroy()
             self.pages.record("Sekme açıldı: " + name)
         self.selected = name
         self.frame_polling()
@@ -550,7 +572,100 @@ class LiveApp:
         im.paste(self.core.render(t), (0, 0), self.core.mask)
         self.image("core", im.resize(self.core_size, R.BICUBIC), *CORE_BOX[:2])
 
+    def stop_studio(self, event=None):
+        from ..studio import halt
+
+        with self.profile.transaction():
+            halt(self.profile)
+        self.toast("Stüdyo işlemleri durduruldu")
+
+    def hide_provider_detail(self):
+        if self.hover_detail:
+            self.canvas.delete("provider_tip")
+            self.hover_detail = ""
+
+    def provider_hover(self, event):
+        x = (event.x - self.ox) / self.s
+        y = (event.y - self.oy) / self.s
+        routes = list(self.data["routes"].values())
+        for i, center in enumerate((430, 479, 528)):
+            if (
+                self.selected == "Ana Sayfa"
+                and 240 <= x <= 460
+                and abs(center - y) <= 20
+                and i < len(routes)
+            ):
+                detail = routes[i].get("detail") or routes[i]["state"]
+                if detail == self.hover_detail:
+                    return
+                self.hide_provider_detail()
+                self.hover_detail = detail
+                item = self.canvas.create_text(
+                    *self.xy(242, center + 18),
+                    text=detail,
+                    anchor="nw",
+                    width=350 * self.s,
+                    fill=ICE,
+                    tags="provider_tip",
+                )
+                bg = self.canvas.create_rectangle(
+                    *self.canvas.bbox(item),
+                    fill="#062031",
+                    outline=CY,
+                    tags="provider_tip",
+                )
+                self.canvas.tag_lower(bg, item)
+                return
+        self.hide_provider_detail()
+
+    def provider_icon(self, provider, y):
+        self.canvas.create_rectangle(
+            *self.rect((39, y - 18, 89, y + 18)), fill="#061824", outline="", tags="ui"
+        )
+        original = {"omniroute": 430, "gemini": 479, "ollama": 528}.get(provider)
+        if original:
+            key = "badge-" + provider
+            if key not in self.photos:
+                sx, sy = self.bg.width / W, self.bg.height / H
+                crop = self.bg.crop(
+                    (
+                        round(40 * sx),
+                        round((original - 19) * sy),
+                        round(87 * sx),
+                        round((original + 19) * sy),
+                    )
+                )
+                self.photos[key] = ImageTk.PhotoImage(
+                    crop.resize(
+                        (max(1, round(47 * self.s)), max(1, round(38 * self.s))),
+                        R.LANCZOS,
+                    ),
+                    master=self.root,
+                )
+            self.canvas.create_image(
+                *self.xy(40, y - 19), image=self.photos[key], anchor="nw", tags="ui"
+            )
+        else:
+            labels = {
+                "openai": "OA",
+                "openrouter": "OR",
+                "anthropic": "CL",
+                "cloudflare": "CF",
+                "chatgpt": "CG",
+                "llama.cpp": "LL",
+            }
+            self.text(
+                65,
+                y,
+                labels.get(provider, provider[:2].upper()),
+                16,
+                CY,
+                "center",
+                True,
+            )
+
     def static_text(self):
+        self.hide_provider_detail()
         self.canvas.delete("ui")
         self.text(1431, 38, self.profile_name[:15], 15, ICE, "center", True)
         self.text(178, 886, "Yerel izleme  |  Konuşma ve sonuçlar", 15, ICE)
@@ -561,14 +676,23 @@ class LiveApp:
         routes = list(data["routes"].items())
         for i, y in enumerate((430, 479, 528)):
             alias, r = routes[i] if i < len(routes) else ("—", {})
-            self.canvas.create_rectangle(*self.rect((39,y-18,89,y+18)),fill="#061824",outline="",tags="ui")
-            provider=r.get("provider","")
-            self.text(65,y,{"omniroute":"∞","gemini":"✦","ollama":"OL","openrouter":"OR"}.get(provider,provider[:2].upper()),16,CY,"center",True)
+            self.provider_icon(r.get("provider", ""), y)
             self.text(94, y, alias[:16], 16, WHITE, bold=True)
-            detail=r.get("state","Yapılandırılmadı")
-            status=detail if detail in {"Katalog hazır","Onay gerekli","Keşif bekleniyor","Yapılandırılmadı","Çevrimdışı","Anahtar eksik"} else "Keşfi kontrol et"
-            item=self.text(247,y,status,15,MUT)
-            self.canvas.tag_bind(item,"<Enter>",lambda _,value=detail:self.toast(value))
+            detail = r.get("state", "Yapılandırılmadı")
+            status = (
+                detail
+                if detail
+                in {
+                    "Katalog hazır",
+                    "Onay gerekli",
+                    "Keşif bekleniyor",
+                    "Yapılandırılmadı",
+                    "Çevrimdışı",
+                    "Anahtar eksik",
+                }
+                else "Keşfi kontrol et"
+            )
+            self.text(247, y, status, 15, MUT)
 
         self.canvas.create_oval(
             *self.rect((56, 630, 157, 731)),
@@ -722,7 +846,7 @@ class LiveApp:
             self.text((l + r) / 2, 895, bottom, 12, MUT, "center", tag="footer")
 
     def change_weather_city(self):
-        value = simpledialog.askstring(
+        value = dialogs.askstring(
             "Hava durumu",
             "Türkiye’de bir şehir yazın. Hava durumunu kapatmak için boş bırakın.",
             initialvalue=self.weather.city,
@@ -734,7 +858,7 @@ class LiveApp:
         if value and engine.config(self.profile)["offline"]:
             self.toast("Çevrimdışı mod: hava durumu için ağ izni gerekli.")
             return
-        if value and not messagebox.askyesno(
+        if value and not dialogs.askyesno(
             "Hava durumu izni",
             "Yalnızca ticari olmayan kullanım: şehri Open-Meteo hizmetine gönder ve hava durumunu güncelle?",
             parent=self.root,
@@ -820,7 +944,10 @@ class LiveApp:
         if self.closed:
             return
         self.refresh_data()
-        if not self.scheduler.messages.empty(): self.toast(self.scheduler.messages.get_nowait())
+        if not self.scheduler.messages.empty():
+            self.toast(
+                services.visible(self.profile, self.scheduler.messages.get_nowait())
+            )
         self.draw_metrics()
         self.draw_footer()
         self.metric_after = self.root.after(1000, self.telemetry)
@@ -905,6 +1032,7 @@ class LiveApp:
         y = (e.y - self.oy) / self.s
         if 1376 <= x <= 1488 and 20 <= y <= 55:
             from ..studio_hud import switch
+
             switch(self)
         elif 944 < x < 1217 and 866 < y < 906:
             self.change_weather_city()
@@ -1020,6 +1148,7 @@ class LiveApp:
                     pass
         self.photos.clear()
         tk._tkinter.setbusywaitinterval(self.previous_poll)
+        self.root.unbind_all("<Control-Shift-Escape>")
         self.root.destroy()
         self.scheduler.close()
         self.monitor.close()

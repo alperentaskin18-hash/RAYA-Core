@@ -145,7 +145,7 @@ class Hud(unittest.TestCase):
                     with (
                         patch.object(tk, "StringVar", variable),
                         patch.object(voice_audio, "capture", capture),
-                        patch("tkinter.messagebox.askyesno", lambda *a, **kw: True),
+                        patch("raya.dialogs.askyesno", lambda *a, **kw: True),
                     ):
                         initial_timers = set(root.tk.call("after", "info"))
                         open_voice(root, profile)

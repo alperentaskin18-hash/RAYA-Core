@@ -40,10 +40,12 @@ def emit_delta(text):
 def dispatch(p, cmd, a):
     if cmd.startswith("flow-"):
         from .flows import control
-        return control(p,cmd,a)
+
+        return control(p, cmd, a)
     if cmd.startswith("studio-"):
         from .studio import command
-        return command(p,cmd,a)
+
+        return command(p, cmd, a)
     if cmd.startswith(("cloud-", "dev-")):
         from .control import action
 

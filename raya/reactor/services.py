@@ -97,6 +97,7 @@ def snapshot(p):
             or {"offline": "Çevrimdışı", "missing_key": "Anahtar eksik"}.get(
                 statuses[alias]["state"], "Keşif bekleniyor"
             ),
+            detail=catalog.get("reason"),
             model_count=len(catalog.get("models", [])),
             access=statuses[alias]["state"],
         )
@@ -223,7 +224,7 @@ def review(p, ident, fingerprint, allow, emit=None, *, stop=None):
         require(not protected(p, req), "Korunan istek")
         require(
             req["operation"]
-            in {"studio","run", "install", "remove", "dev-commit", "ai-generate"},
+            in {"studio", "run", "install", "remove", "dev-commit", "ai-generate"},
             "Bu işlem için özel Core onay arayüzünü kullanın.",
         )
         if req["operation"] == "ai-generate":
@@ -236,9 +237,10 @@ def review(p, ident, fingerprint, allow, emit=None, *, stop=None):
 
 def cancel(p, ident):
     req = p.get("requests", ident)
-    if req and req["operation"]=="studio":
+    if req and req["operation"] == "studio":
         from ..studio import cancel as cancel_studio
-        return cancel_studio(p,ident)
+
+        return cancel_studio(p, ident)
     if req and req["operation"] == "ai-generate":
         return engine.cancel(p, ident)
     if req:

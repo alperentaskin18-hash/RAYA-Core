@@ -3,7 +3,8 @@
 import json
 import time
 import tkinter as tk
-from tkinter import ttk, simpledialog, messagebox
+from tkinter import ttk
+from . import dialogs
 
 from . import cloud, engine, vault
 from .ai_settings import open_settings
@@ -25,19 +26,19 @@ def open_center(root, p, *, background=None, changed=None):
     alias = tk.StringVar(panel)
     routes = ttk.Combobox(row, textvariable=alias, state="readonly")
     routes.pack(side="left")
-    view = tk.StringVar(panel, value="Overview")
+    view = tk.StringVar(panel, value="Genel bakış")
     sections = ttk.Combobox(
         box,
         textvariable=view,
         state="readonly",
         values=(
-            "Overview",
-            "Catalog",
-            "Quotas",
-            "History",
-            "Rankings",
-            "Tasks",
-            "Accounts",
+            "Genel bakış",
+            "Katalog",
+            "Kotalar",
+            "Geçmiş",
+            "Sıralama",
+            "Görevler",
+            "Hesaplar",
         ),
     )
     sections.pack(anchor="w")
@@ -62,9 +63,9 @@ def open_center(root, p, *, background=None, changed=None):
         nonlocal deadline
         data = cloud.report(p)
         state.set(
-            "Strict zero-cost mode enabled"
+            "Sıkı sıfır maliyet modu etkin"
             if data["strict"]
-            else "Legacy profile · enable strict mode for development"
+            else "Eski profil • geliştirme için sıkı modu etkinleştirin"
         )
         names = list(data["routes"])
         routes.configure(values=names)
@@ -88,28 +89,28 @@ def open_center(root, p, *, background=None, changed=None):
             [sample.get("cooldown_until", 0)] + [r for r in resets if r is not None]
         )
         metric.set(
-            f"{value[0]}: {value[1]['used']} / {value[1]['limit']} (local ceiling)"
+            f"{value[0]}: {value[1]['used']} / {value[1]['limit']} (yerel sınır)"
             if value
-            else "Shared quota remaining: UNKNOWN"
+            else "Paylaşılan kalan kota bilinmiyor"
         )
         if not value:
             for unit in ("tokens", "requests"):
                 cap = headers.get("x-ratelimit-limit-" + unit, "")
                 left = headers.get("x-ratelimit-remaining-" + unit, "")
                 if cap.isdecimal() and int(cap) > 0 and left.isdecimal():
-                    metric.set(f"{left} / {cap} {unit} remaining · provider snapshot")
+                    metric.set(f"{left} / {cap} {unit} kaldı • sağlayıcı ölçümü")
                     bar["value"] = 100 * max(0, int(cap) - int(left)) / int(cap)
                     break
         display = {
-            "Overview": data["routes"],
-            "Quotas": {"pools": data["pools"], "sources": data["quota_sources"]},
-            "History": data["history"],
-            "Rankings": data["rankings"],
-            "Tasks": data["tasks"],
+            "Genel bakış": data["routes"],
+            "Kotalar": {"pools": data["pools"], "sources": data["quota_sources"]},
+            "Geçmiş": data["history"],
+            "Sıralama": data["rankings"],
+            "Görevler": data["tasks"],
         }
-        if view.get() == "Catalog":
+        if view.get() == "Katalog":
             show(action(p, "cloud-catalog", {}))
-        elif view.get() == "Accounts":
+        elif view.get() == "Hesaplar":
             show(action(p, "cloud-accounts", {}))
         else:
             show(display[view.get()])
@@ -117,8 +118,8 @@ def open_center(root, p, *, background=None, changed=None):
     def execute(cmd, params=None):
         try:
             if params is None:
-                raw = simpledialog.askstring(
-                    cmd, "Arguments (JSON)", initialvalue="{}", parent=panel
+                raw = dialogs.askstring(
+                    cmd, "Parametreler (JSON)", initialvalue="{}", parent=panel
                 )
                 if raw is None:
                     return
@@ -139,22 +140,20 @@ def open_center(root, p, *, background=None, changed=None):
             refresh()
             show(result)
         except (ValueError, KeyError, TypeError, OSError, RuntimeError) as e:
-            messagebox.showerror("Cloud control", str(e), parent=panel)
+            dialogs.showerror("Bulut denetimi", str(e), parent=panel)
 
     def credential():
         r = engine.config(p)["routes"].get(alias.get())
         if not r:
             return
         name = cloud.key_name(r)
-        secret = simpledialog.askstring(
-            "Provider credential", name, show="*", parent=panel
-        )
+        secret = dialogs.askstring("Sağlayıcı anahtarı", name, show="*", parent=panel)
         if secret:
             try:
                 with p.transaction():
                     vault.store(p, name, secret)
             except (ValueError, OSError) as e:
-                messagebox.showerror("Credential", str(e), parent=panel)
+                dialogs.showerror("Kimlik bilgisi", str(e), parent=panel)
 
     def routes_changed():
         refresh()
@@ -202,7 +201,7 @@ def open_center(root, p, *, background=None, changed=None):
     ttk.Combobox(
         controls, textvariable=selected, values=actions, state="readonly"
     ).pack(side="left")
-    ttk.Button(controls, text="Run", command=lambda: execute(selected.get())).pack(
+    ttk.Button(controls, text="Çalıştır", command=lambda: execute(selected.get())).pack(
         side="left"
     )
     countdown = ttk.Label(controls)
@@ -211,9 +210,9 @@ def open_center(root, p, *, background=None, changed=None):
     def tick():
         nonlocal timer
         countdown.configure(
-            text=f"Reset / cooldown: {max(0, int(deadline - time.time()))} s"
+            text=f"Sıfırlama / bekleme: {max(0, int(deadline - time.time()))} s"
             if deadline
-            else "Provider reset: UNKNOWN"
+            else "Sağlayıcı sıfırlama zamanı bilinmiyor"
         )
         timer = panel.tk.call("after", 1000, tick_name)
 

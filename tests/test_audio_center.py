@@ -252,10 +252,10 @@ class InteractionTests(unittest.TestCase):
             center.start("microphone")
             self.assertFalse(capturing.is_set())
             center.list_devices(ROWS)
-            with patch("tkinter.messagebox.askyesno", lambda *a, **kw: False):
+            with patch("raya.dialogs.askyesno", lambda *a, **kw: False):
                 center.start("microphone")
                 self.assertIsNone(center.worker)
-            with patch("tkinter.messagebox.askyesno", lambda *a, **kw: True):
+            with patch("raya.dialogs.askyesno", lambda *a, **kw: True):
                 center.start("microphone")
                 self.assertTrue(capturing.wait(1))
                 pump(root, lambda: float(center.meter["value"]) == 850)
@@ -369,7 +369,7 @@ class InteractionTests(unittest.TestCase):
                 self.assertEqual(kwargs["show"], "*")
                 return "sample-key-only"
 
-            with patch("tkinter.simpledialog.askstring", key):
+            with patch("raya.dialogs.askstring", key):
                 button(buttons, "API anahtarını sakla").invoke()
             button(buttons, "Ayarları kaydet").invoke()
         self.assertIn("extra", app.data["routes"])
@@ -401,7 +401,7 @@ class InteractionTests(unittest.TestCase):
         button(box.grid_slaves(row=12)[0], "Ayarları kaydet").invoke()
         self.assertEqual(engine.config(self.p)["routes"]["saved"]["model"], "second")
         for answer in (False, True):
-            with patch("tkinter.messagebox.askyesno", lambda *args, **kw: answer):
+            with patch("raya.dialogs.askyesno", lambda *args, **kw: answer):
                 menu(4, 430)
             self.assertEqual("extra" in app.data["routes"], not answer)
         self.assertEqual(vault.read_secret(self.p, "ai-groq"), "sample-key-only")
@@ -467,7 +467,7 @@ class InteractionTests(unittest.TestCase):
             patch.object(voice_audio, "local_pcm", synth),
             patch.object(voice_audio, "playback", playback),
             patch(
-                "tkinter.messagebox.askyesno", lambda *args, **kwargs: next(commands)
+                "raya.dialogs.askyesno", lambda *args, **kwargs: next(commands)
             ),
             patch.object(
                 engine, "exchange", return_value={"text": "response", "usage": {}}

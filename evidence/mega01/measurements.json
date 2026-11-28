@@ -1,0 +1,62 @@
+{
+  "startup_to_draw_ms": 576.43,
+  "size": [
+    1672,
+    941
+  ],
+  "host": "linux",
+  "python": "3.12.14",
+  "30": {
+    "frames": 122,
+    "fps": 30.24,
+    "frame_interval_ms_p50": 33.21,
+    "frame_interval_ms_p95": 35.89,
+    "process_cpu_percent": 38.4
+  },
+  "60": {
+    "frames": 240,
+    "fps": 60.05,
+    "frame_interval_ms_p50": 16.44,
+    "frame_interval_ms_p95": 19.32,
+    "process_cpu_percent": 71.1
+  },
+  "static_regions": {
+    "header_logo": {
+      "box": [
+        21,
+        5,
+        352,
+        56
+      ],
+      "mean_absolute_rgb_error": 0.0
+    },
+    "system_heading": {
+      "box": [
+        49,
+        97,
+        468,
+        132
+      ],
+      "mean_absolute_rgb_error": 0.0
+    },
+    "reactor_heading": {
+      "box": [
+        676,
+        84,
+        1003,
+        132
+      ],
+      "mean_absolute_rgb_error": 0.0
+    }
+  },
+  "tab_to_draw_ms": {
+    "Ana Sayfa": 13.81,
+    "Yetenekler": 24.32,
+    "Görevler": 21.44,
+    "AI Merkezi": 17.16,
+    "İş Akışı": 30.24,
+    "Güvenlik": 18.17,
+    "Ayarlar": 21.24
+  },
+  "peak_rss_mib": 96.08
+}

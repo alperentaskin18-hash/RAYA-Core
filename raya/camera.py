@@ -1,91 +1,195 @@
 """Explicit, time-limited local camera sessions. Each camera driver has a killable owner."""
+
 import multiprocessing as mp
 import queue
 import time
 from .core import require
 
 
-def validate_args(op,a):
-    require(a.keys()=={"device","seconds","analysis"},"expected device, seconds and analysis")
-    require(type(a["device"]) is int and 0<=a["device"]<=31,"invalid camera index")
-    require(type(a["seconds"]) is int and 1<=a["seconds"]<=60,"invalid capture duration")
-    require(isinstance(a["analysis"],list) and set(a["analysis"])<={"motion","faces","brightness"},"unknown local analysis")
+def validate_args(op, a):
+    if op == "camera-devices":
+        require(
+            a.keys() == {"first", "count"}
+            and type(a["first"]) is int
+            and type(a["count"]) is int
+            and 0 <= a["first"] < 32
+            and 1 <= a["count"] <= 8
+            and a["first"] + a["count"] <= 32,
+            "invalid probe range",
+        )
+        return
+    require(
+        a.keys() == {"device", "seconds", "analysis"},
+        "expected device, seconds and analysis",
+    )
+    require(type(a["device"]) is int and 0 <= a["device"] <= 31, "invalid camera index")
+    require(
+        type(a["seconds"]) is int and 1 <= a["seconds"] <= 60,
+        "invalid capture duration",
+    )
+    require(
+        isinstance(a["analysis"], list)
+        and set(a["analysis"]) <= {"motion", "faces", "brightness"},
+        "unknown local analysis",
+    )
 
 
-def _reader(index,out,done):
+def _reader(index, out, done):
     import cv2
-    cam=cv2.VideoCapture(index)
+
+    cam = cv2.VideoCapture(index)
     try:
-        if not cam.isOpened():raise ValueError(f"Kamera {index} açılamadı; aygıt ve izinleri denetleyin")
-        cam.set(cv2.CAP_PROP_FRAME_WIDTH,640);cam.set(cv2.CAP_PROP_FRAME_HEIGHT,480)
+        if not cam.isOpened():
+            raise ValueError(f"Kamera {index} açılamadı; aygıt ve izinleri denetleyin")
+        cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
         while not done.is_set():
-            ok,frame=cam.read()
-            if not ok:raise ValueError("Camera disconnected")
-            frame=cv2.resize(frame,(320,240))
-            try:out.put(("frame",frame),timeout=.1)
-            except queue.Full:pass
+            ok, frame = cam.read()
+            if not ok:
+                raise ValueError("Camera disconnected")
+            frame = cv2.resize(frame, (320, 240))
+            try:
+                out.put(("frame", frame), timeout=0.1)
+            except queue.Full:
+                pass
     except Exception as exc:
-        try:out.put(("error",str(exc)),timeout=.5)
-        except queue.Full:pass
+        try:
+            out.put(("error", str(exc)), timeout=0.5)
+        except queue.Full:
+            pass
     finally:
         cam.release()
         out.cancel_join_thread()
 
 
-def frames(index,seconds,check):
+def _probe(index, send):
+    import cv2
+
+    cam = cv2.VideoCapture(index)
+    try:
+        send.send(
+            {
+                "device": index,
+                "available": cam.isOpened(),
+                "backend": cam.getBackendName() if cam.isOpened() else None,
+            }
+        )
+    finally:
+        cam.release()
+        send.close()
+
+
+def inventory(a, check):
+    ctx = mp.get_context("spawn")
+    results = []
+    for i in range(a["first"], a["first"] + a["count"]):
+        check()
+        receive, send = ctx.Pipe(False)
+        proc = ctx.Process(target=_probe, args=(i, send), daemon=True)
+        proc.start()
+        send.close()
+        try:
+            deadline = time.monotonic() + 3
+            while (
+                not receive.poll(0.1)
+                and proc.is_alive()
+                and time.monotonic() < deadline
+            ):
+                check()
+            try:
+                row = (
+                    receive.recv()
+                    if receive.poll()
+                    else {"device": i, "error": "driver timeout"}
+                )
+            except EOFError:
+                row = {"device": i, "error": "driver exited"}
+            results.append(row)
+        finally:
+            receive.close()
+            proc.join(0.3)
+            if proc.is_alive():
+                proc.terminate()
+                proc.join()
+    return {"devices": results}
+
+
+def frames(index, seconds, check):
     import cv2  # Check installation before starting a device process.
-    ctx=mp.get_context("spawn")
-    out=ctx.Queue(2);done=ctx.Event()
-    proc=ctx.Process(target=_reader,args=(index,out,done),daemon=True)
-    deadline=time.monotonic()+seconds
+
+    ctx = mp.get_context("spawn")
+    out = ctx.Queue(2)
+    done = ctx.Event()
+    proc = ctx.Process(target=_reader, args=(index, out, done), daemon=True)
+    deadline = time.monotonic() + seconds
     proc.start()
     try:
-        seen=False
-        while time.monotonic()<deadline:
+        seen = False
+        while time.monotonic() < deadline:
             check()
-            try:kind,data=out.get(timeout=.12)
+            try:
+                kind, data = out.get(timeout=0.12)
             except queue.Empty:
-                require(proc.is_alive(),"Camera driver ended");continue
-            require(kind=="frame",data if kind=="error" else "invalid frame")
-            seen=True
+                require(proc.is_alive(), "Camera driver ended")
+                continue
+            require(kind == "frame", data if kind == "error" else "invalid frame")
+            seen = True
             yield data
-        require(seen,"No frames before timeout; check device permissions")
+        require(seen, "No frames before timeout; check device permissions")
     finally:
-        done.set();proc.join(.4)
-        if proc.is_alive():proc.terminate();proc.join()
+        done.set()
+        proc.join(0.4)
+        if proc.is_alive():
+            proc.terminate()
+            proc.join()
         out.close()
 
 
 def analyze(frame, previous, modes, cascade):
     import cv2
-    gray=cv2.cvtColor(frame,cv2.COLOR_BGR2GRAY)
-    data={}
-    if "brightness" in modes:data["mean_luma"]=round(float(gray.mean()),1)
+
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    data = {}
+    if "brightness" in modes:
+        data["mean_luma"] = round(float(gray.mean()), 1)
     if "motion" in modes:
-        data["motion_fraction"]=None if previous is None else round(float((cv2.absdiff(gray,previous)>20).mean()),4)
+        data["motion_fraction"] = (
+            None
+            if previous is None
+            else round(float((cv2.absdiff(gray, previous) > 20).mean()), 4)
+        )
     if "faces" in modes:
-        faces=cascade.detectMultiScale(gray,1.15,5,minSize=(30,30))
-        data["face_boxes"]=[[int(v) for v in box] for box in faces[:16]]
-        for x,y,w,h in data["face_boxes"]:cv2.rectangle(frame,(x,y),(x+w,y+h),(245,205,25),2)
-    return gray,data
+        faces = cascade.detectMultiScale(gray, 1.15, 5, minSize=(30, 30))
+        data["face_boxes"] = [[int(v) for v in box] for box in faces[:16]]
+        for x, y, w, h in data["face_boxes"]:
+            cv2.rectangle(frame, (x, y), (x + w, y + h), (245, 205, 25), 2)
+    return gray, data
 
 
-def preview(emit,frame):
-    if emit and hasattr(emit,"preview"):
+def preview(emit, frame):
+    if emit and hasattr(emit, "preview"):
         from PIL import Image
-        emit.preview(Image.fromarray(frame[:,:,::-1]))
+
+        emit.preview(Image.fromarray(frame[:, :, ::-1]))
 
 
-def perform(p,op,a,check,emit):
+def perform(p, op, a, check, emit):
     import cv2
     from contextlib import closing
-    cascade=None
+
+    if op == "camera-devices":
+        return inventory(a, check)
+    cascade = None
     if "faces" in a["analysis"]:
-        cascade=cv2.CascadeClassifier(cv2.data.haarcascades+"haarcascade_frontalface_default.xml")
-        require(not cascade.empty(),"OpenCV face cascade unavailable")
-    gray=None;seen=0
-    with closing(frames(a["device"],a["seconds"],check)) as stream:
+        cascade = cv2.CascadeClassifier(
+            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        )
+        require(not cascade.empty(), "OpenCV face cascade unavailable")
+    gray = None
+    seen = 0
+    with closing(frames(a["device"], a["seconds"], check)) as stream:
         for frame in stream:
-            gray,result=analyze(frame,gray,a["analysis"],cascade);seen+=1
-            preview(emit,frame)
-    return {"frames":seen,"last_observation":result,"device":a["device"]}
+            gray, result = analyze(frame, gray, a["analysis"], cascade)
+            seen += 1
+            preview(emit, frame)
+    return {"frames": seen, "last_observation": result, "device": a["device"]}

@@ -1,7 +1,8 @@
 """Native profile editor for provider routes, budgets and credentials."""
 
 import tkinter as tk
-from tkinter import simpledialog, ttk, messagebox
+from tkinter import ttk
+from . import dialogs
 
 from . import cloud, engine, vault
 from .ai_protocol import HOSTS, LOCAL
@@ -9,7 +10,7 @@ from .ai_protocol import HOSTS, LOCAL
 
 def remove_route(root, profile, name):
     original = engine.config(profile)["routes"].get(name)
-    if original is None or not messagebox.askyesno(
+    if original is None or not dialogs.askyesno(
         "Rotayı kaldır",
         f"{name} rotası kaldırılsın mı? Kayıtlı anahtar korunur.",
         parent=root,
@@ -77,7 +78,15 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
     options = ttk.Frame(box)
     options.grid(row=5, columnspan=2)
     for name, var in features.items():
-        ttk.Checkbutton(options, text=name.title(), variable=var).pack(side="left")
+        ttk.Checkbutton(
+            options,
+            text={
+                "stream": "Akış",
+                "structured": "Yapılandırılmış",
+                "tools": "Araçlar",
+            }[name],
+            variable=var,
+        ).pack(side="left")
     field(7, "Tercih edilen rota", preferred, ["auto", *routes], True)
     field(8, "Çıktı token sınırı", limits["max_output_tokens"])
     field(9, "İstek token bütçesi", limits["budget"])
@@ -94,10 +103,13 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
         field(
             i,
             {
-                "credential": "Credential suffix",
-                "upstream": "OmniRoute upstream",
-                "responses_url": "Registered Responses URL",
-            }.get(key, key.title()),
+                "credential": "Anahtar soneki",
+                "upstream": "OmniRoute üst sağlayıcısı",
+                "responses_url": "Kayıtlı Responses adresi",
+            }.get(
+                key,
+                {"project": "Proje", "account": "Hesap", "pool": "Havuz"}.get(key, key),
+            ),
             extra[key],
         )
 
@@ -155,7 +167,7 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
             )
             with profile.transaction():
                 if engine.config(profile) != cfg:
-                    raise ValueError("Settings changed. Reopen the editor to refresh.")
+                    raise ValueError("Ayarlar değişti. Düzenleyiciyi yeniden açın.")
                 if any(vault.contains(data, v) for v in vault.values(profile)):
                     raise ValueError("protected value in settings")
                 engine.configure(profile, data)
@@ -163,31 +175,33 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
                 changed()
             window.destroy()
         except (ValueError, TypeError, KeyError) as exc:
-            messagebox.showerror("Ayarlar", str(exc), parent=window)
+            dialogs.showerror("Ayarlar", str(exc), parent=window)
 
     def credential():
         name = provider.get()
         if name == "chatgpt":
-            messagebox.showinfo(
+            dialogs.showinfo(
                 "ChatGPT",
                 "AI Merkezi üzerinden kayıtlı hesabınızla oturum açın.",
                 parent=window,
             )
             return
         if name in LOCAL:
-            messagebox.showinfo(
-                "Provider key", "Loopback providers do not use API keys.", parent=window
+            dialogs.showinfo(
+                "Sağlayıcı anahtarı",
+                "Yerel sağlayıcılar API anahtarı kullanmaz.",
+                parent=window,
             )
             return
-        value = simpledialog.askstring(
-            "Store credential", name + " API key", show="*", parent=window
+        value = dialogs.askstring(
+            "Anahtarı kaydet", name + " API anahtarı", show="*", parent=window
         )
         if value:
             try:
                 slot = cloud.key_name(
                     {"provider": name, "credential": extra["credential"].get()}
                 )
-                if vault.read_secret(profile, slot) and not messagebox.askyesno(
+                if vault.read_secret(profile, slot) and not dialogs.askyesno(
                     "Anahtar", "Bu kayıtlı anahtar değiştirilsin mi?", parent=window
                 ):
                     return
@@ -200,7 +214,7 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
                 if changed:
                     changed()
             except (ValueError, OSError) as exc:
-                messagebox.showerror("Credential", str(exc), parent=window)
+                dialogs.showerror("Kimlik bilgisi", str(exc), parent=window)
 
     def remove():
         try:
@@ -209,7 +223,7 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
                     changed()
                 window.destroy()
         except ValueError as exc:
-            messagebox.showerror("Rotayı kaldır", str(exc), parent=window)
+            dialogs.showerror("Rotayı kaldır", str(exc), parent=window)
 
     if adding:
         picker.configure(values=())
@@ -220,7 +234,9 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
     load()
     buttons = ttk.Frame(box)
     buttons.grid(row=12, columnspan=2, sticky="ew")
-    ttk.Button(buttons, text="API anahtarını sakla", command=credential).pack(side="left")
+    ttk.Button(buttons, text="API anahtarını sakla", command=credential).pack(
+        side="left"
+    )
     if not adding:
         ttk.Button(buttons, text="Rotayı kaldır", command=remove).pack(side="left")
     ttk.Button(buttons, text="Ayarları kaydet", command=save).pack(side="right")

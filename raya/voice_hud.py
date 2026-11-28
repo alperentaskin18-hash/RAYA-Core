@@ -8,7 +8,8 @@ import threading
 import time
 import tkinter as tk
 from collections import deque
-from tkinter import messagebox, ttk
+from tkinter import ttk
+from . import dialogs
 
 from . import engine, voice, voice_audio
 from .core import Profile, decide
@@ -65,7 +66,7 @@ def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False)
     panel.title("Konuşma")
     cfg = voice.settings(profile)
     gate = voice.WakeGate(cfg["wake"], cfg["language"])
-    status = tk.StringVar(panel, value="Idle")
+    status = tk.StringVar(panel, value="Boşta")
     detail = tk.StringVar(panel)
     partial = tk.StringVar(panel)
     draft = tk.StringVar(panel)
@@ -102,8 +103,15 @@ def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False)
                 if listening
                 else "Idle"
             )
-            if status.get() != value:
-                status.set(value)
+            label = {
+                "Idle": "Boşta",
+                "Listening": "Dinliyor",
+                "Thinking": "Düşünüyor",
+                "Speaking": "Konuşuyor",
+                "Interrupted": "Kesildi",
+            }[value]
+            if status.get() != label:
+                status.set(label)
                 if on_state:
                     on_state(value)
 
@@ -181,13 +189,13 @@ def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False)
             )
             return
         mode = (
-            "continuous hands-free capture"
+            "eller serbest kayıt"
             if cfg["hands_free"]
-            else "capture while Hold to talk is pressed"
+            else "yalnızca bas-konuş sırasında kayıt"
         )
-        if not messagebox.askyesno(
-            "Microphone consent",
-            f"Allow {mode} on input {cfg['microphone']} for up to five minutes? Speech recognition is local. Allow reply playback on output {cfg['speaker']}? Review each turn before sending.",
+        if not dialogs.askyesno(
+            "Mikrofon izni",
+            f"Beş dakika boyunca {mode} için {cfg['microphone']} girişine izin veriyor musunuz? Konuşma yerelde tanınır. Yanıtlar {cfg['speaker']} çıkışından çalınır. Her istek göndermeden önce incelenir.",
             parent=panel,
         ):
             return
@@ -197,7 +205,7 @@ def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False)
         born = time.monotonic()
         start_button.configure(state="disabled")
         settings_button.configure(state="disabled")
-        detail.set("Loading local recognizer…")
+        detail.set("Yerel konuşma tanıyıcı yükleniyor…")
         run(voice_audio.capture, closed, dict(cfg), closed, held, receive)
 
     def press(_):
@@ -209,8 +217,8 @@ def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False)
         nonlocal pending, current, busy
         pending = req
         tag = turn
-        ok = messagebox.askyesno(
-            "Approve voice operation?",
+        ok = dialogs.askyesno(
+            "Sesli işlem onaylansın mı?",
             json.dumps(req, ensure_ascii=True, indent=2),
             parent=panel,
         )
@@ -264,7 +272,7 @@ def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False)
             output = result["result"]
             answer = output.get("text", "") if isinstance(output, dict) else ""
             if not answer:
-                detail.set("No speakable reply")
+                detail.set("Seslendirilebilir yanıt yok")
                 state()
                 return
             answer = answer[:4096]
@@ -330,9 +338,9 @@ def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False)
                     if not cfg["hands_free"]:
                         talk.configure(state="normal")
                     detail.set(
-                        "Listening for “" + cfg["wake"] + "”"
+                        "Uyandırma sözü bekleniyor: “" + cfg["wake"] + "”"
                         if cfg["hands_free"]
-                        else "Hold to talk, then release and review."
+                        else "Konuşmak için basılı tutun, bırakın ve inceleyin."
                     )
                 elif kind == "microphone":
                     listening = value
@@ -359,7 +367,7 @@ def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False)
                     if text:
                         interrupt()
                         draft.set(text)
-                        detail.set("Review the transcript before sending.")
+                        detail.set("Göndermeden önce metni inceleyin.")
                 elif kind == "receipt":
                     receipt(value)
                 elif kind == "speaking":

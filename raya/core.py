@@ -261,7 +261,8 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
     )
     if request["operation"] == "studio":
         from .studio import epoch
-        baseline_digest=digest(epoch(profile))
+
+        baseline_digest = digest(epoch(profile))
     if request["operation"] == "voice-cloud":
         from .voice import cloud_baseline
 
@@ -302,7 +303,8 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
         try:
             if request["operation"] == "studio":
                 from .studio import execute as run_studio
-                request["result"]=run_studio(profile,request,emit,stop)
+
+                request["result"] = run_studio(profile, request, emit, stop)
             elif request["operation"] == "dev-commit":
                 from .development import commit
 

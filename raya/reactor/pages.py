@@ -301,7 +301,10 @@ class Pages:
                 self.line([(x + 210, 403), (x + 258, 403)], "#1b9bc3", 2)
                 self.text(x + 234, 387, "›", 24, CY, anchor="center")
         from ..studio_hud import open_studio
-        self.button((364,508,772,562),"Çalışma stüdyosu",lambda:open_studio(self.a))
+
+        self.button(
+            (364, 508, 772, 562), "Çalışma stüdyosu", lambda: open_studio(self.a)
+        )
         self.panel(1128, 176, 1623, 735, "YÜRÜTME DETAYI")
         rows = [r for r in self.task_rows() if r[0] == "tasks"]
         for i, (_, ident, title, phase) in enumerate(rows[:4]):
@@ -405,7 +408,9 @@ class Pages:
             self.text(853, 252 + i * 42, k, 16, MUT)
             self.text(1598, 252 + i * 42, val, 16, WHITE, anchor="e")
         self.panel(829, 451, 1623, 735, "SES VE KONUŞMA AYARLARI")
-        self.button((853, 515, 1598, 559), "Ses ve Konuşma Ayarları", self.a.audio_settings)
+        self.button(
+            (853, 515, 1598, 559), "Ses ve Konuşma Ayarları", self.a.audio_settings
+        )
         self.text(853, 592, "Klavye kısayolları", 16, WHITE, True)
         for i, (k, v) in enumerate(
             [

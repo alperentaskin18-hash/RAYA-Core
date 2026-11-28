@@ -321,7 +321,7 @@ class VoiceTests(unittest.TestCase):
         with (
             patch.object(voice_audio, "capture", capture),
             patch.object(voice_audio, "playback", playback),
-            patch("tkinter.messagebox.askyesno", lambda *a, **kw: next(answers)),
+            patch("raya.dialogs.askyesno", lambda *a, **kw: next(answers)),
             patch.object(
                 engine, "exchange", return_value={"text": "answer", "usage": {}}
             ),

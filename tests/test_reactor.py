@@ -234,7 +234,7 @@ class ReactorTests(unittest.TestCase):
         self.assertEqual(self.p.get("requests", pending)["state"], "completed")
         with (
             patch("raya.voice_audio.capture") as capture,
-            patch("tkinter.messagebox.askyesno", lambda *a, **kw: False),
+            patch("raya.dialogs.askyesno", lambda *a, **kw: False),
         ):
             from types import SimpleNamespace
 

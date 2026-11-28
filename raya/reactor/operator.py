@@ -7,7 +7,8 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import ttk
+from .. import dialogs
 
 from .. import engine
 from ..core import Profile
@@ -27,15 +28,25 @@ def execute(directory, ident, fingerprint, allow, out, stopping):
                     continue
 
         def preview(image):
-            image=image.copy()
-            image.thumbnail((480,320))
-            if not stopping.is_set() and out.qsize()<2:
-                out.put_nowait(("frame",image))
-        emit.navigate=lambda direction: out.put_nowait(("navigate",direction)) if out.qsize()<2 else None
-        emit.preview=preview
+            image = image.copy()
+            image.thumbnail((480, 320))
+            if not stopping.is_set() and out.qsize() < 2:
+                out.put_nowait(("frame", image))
+
+        emit.navigate = (
+            lambda direction: out.put_nowait(("navigate", direction))
+            if out.qsize() < 2
+            else None
+        )
+        emit.preview = preview
         with p.transaction():
             result = services.review(
-                p, ident, fingerprint, allow and not stopping.is_set(), emit, stop=stopping
+                p,
+                ident,
+                fingerprint,
+                allow and not stopping.is_set(),
+                emit,
+                stop=stopping,
             )
         value = services.visible(
             p, {k: result[k] for k in ("state", "result", "error") if k in result}
@@ -59,6 +70,7 @@ class Operator:
         self.output = queue.Queue(maxsize=64)
         self.stopping = threading.Event()
         self.active = None
+        self.hidden_preview = None
         self.owned = set()
         self.log = ""
         self.timer = None
@@ -153,11 +165,14 @@ class Operator:
             ttk.Button(dlg, text="Reddet", command=lambda: choose(False)).pack(
                 side="left"
             )
-        if req["state"] == "in_progress" and req["operation"] == "ai-generate":
+        if req["state"] == "in_progress" and req["operation"] in (
+            "studio",
+            "ai-generate",
+        ):
 
             def interrupt():
                 with self.p.transaction():
-                    result = engine.cancel(self.p, ident)
+                    result = services.cancel(self.p, ident)
                 dlg.destroy()
                 self.show(result["state"])
 
@@ -224,19 +239,44 @@ class Operator:
                 break
             if kind == "navigate":
                 from .raya_hud import NAV
-                names=[row[0] for row in NAV]
-                self.a.navigate(names[(names.index(self.a.selected)+(1 if value=="next" else -1))%len(names)])
+
+                names = [row[0] for row in NAV]
+                self.a.navigate(
+                    names[
+                        (names.index(self.a.selected) + (1 if value == "next" else -1))
+                        % len(names)
+                    ]
+                )
             elif kind == "frame":
                 from PIL import ImageTk
-                panel=self.a.root.children.get("studio_preview")
+
+                panel = self.a.root.children.get("studio_preview")
+                request_id = self.active
+                if request_id is None or request_id == self.hidden_preview:
+                    continue
+                if panel is not None and panel.request_id != request_id:
+                    panel.destroy()
+                    panel = None
                 if panel is None:
-                    panel=tk.Toplevel(self.a.root,name="studio_preview")
+                    panel = tk.Toplevel(self.a.root, name="studio_preview")
+                    panel.request_id = request_id
                     panel.title("Yerel önizleme")
-                    ttk.Label(panel,name="image").pack()
-                    ttk.Button(panel,text="Durdur",command=self.cancel_active).pack()
-                    panel.protocol("WM_DELETE_WINDOW",lambda:(self.cancel_active(),panel.destroy()))
-                label=panel.children["image"]
-                label.image=ImageTk.PhotoImage(value,master=panel)
+                    ttk.Label(panel, name="image").pack()
+
+                    def dismiss(token=request_id, window=panel):
+                        self.hidden_preview = token
+                        if (
+                            self.active == token
+                            and self.p.get("requests", token, {}).get("state")
+                            == "in_progress"
+                        ):
+                            self.cancel_active()
+                        window.destroy()
+
+                    ttk.Button(panel, text="Önizlemeyi kapat", command=dismiss).pack()
+                    panel.protocol("WM_DELETE_WINDOW", dismiss)
+                label = panel.children["image"]
+                label.image = ImageTk.PhotoImage(value, master=panel)
                 label.configure(image=label.image)
             elif kind == "delta":
                 self.show(value, True)
@@ -283,7 +323,7 @@ class Operator:
         ttk.Button(dlg, text="Seç", command=select).pack()
 
     def skill(self, key):
-        arg = simpledialog.askstring("Yetenek girdisi", key, parent=self.a.root)
+        arg = dialogs.askstring("Yetenek girdisi", key, parent=self.a.root)
         if arg is not None:
             self.submit("/çalıştır " + key + " " + arg)
 
@@ -306,9 +346,7 @@ class Operator:
                 "dev-rollback",
                 "dev-cancel",
                 "goal-state",
-            ) and not messagebox.askyesno(
-                "İşlem onayı", cmd + " • " + ident, parent=dlg
-            ):
+            ) and not dialogs.askyesno("İşlem onayı", cmd + " • " + ident, parent=dlg):
                 return
             dlg.destroy()
             self.control(
