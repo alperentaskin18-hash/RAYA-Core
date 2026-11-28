@@ -49,3 +49,10 @@ class Studio(unittest.TestCase):
         cfg=studio.CATALOG["gesture"][2]
         self.proposal("gesture",cfg)
         with self.assertRaises(ValueError):self.proposal("gesture",dict(cfg,mapping={"point":"click"}))
+
+    def test_agent_handoffs_and_budget(self):
+        cfg=studio.CATALOG["agents"][2]
+        result=self.run_op("agents",cfg)
+        self.assertEqual(result["handoffs"]["review"]["data"]["verified"],["brief"])
+        self.assertEqual(self.accept(self.proposal("agents",dict(cfg,budget=32)))["state"],"failed")
+        with self.assertRaises(ValueError):self.proposal("agents",dict(cfg,graph=[dict(id="a",role="verify",needs=["a"])]))

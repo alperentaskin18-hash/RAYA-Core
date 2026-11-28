@@ -9,6 +9,7 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    "agents": ("agents",["local.compute"],{"text":"RAYA runs locally. Every sensitive action requires review.","budget":12000}),
     "gesture": ("gestures",["camera.read","gesture.local","pointer.move","hud.navigate"],{"device":0,"seconds":20,"mirror":True,"mapping":{"point":"ignore","left":"previous","right":"next","palm":"cancel"}}),
     "camera": ("camera",["camera.read","vision.local"],{"device":0,"seconds":15,"analysis":["motion","faces"]}),
     "displays": ("computer",["desktop.inspect"],{}),

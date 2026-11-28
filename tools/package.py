@@ -8,6 +8,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+raya/agents.py
 raya/gestures.py
 raya/camera.py
 raya/computer.py
