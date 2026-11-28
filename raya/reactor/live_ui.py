@@ -1183,7 +1183,9 @@ class LiveApp:
         self.pages.actions.clear()
         self.pages.a = None
         self.operator.a = None
-        self.operator.box = self.operator.window = None
+        self.operator.box = self.operator.window = self.operator.progress = (
+            self.operator.mute_button
+        ) = None
         self.operator.done = None
         # A caller or exception traceback can outlive the desktop. Drop the
         # interpreter-owning widgets here, on the thread that created them.

@@ -47,6 +47,13 @@ class Decoder:
             from pocketsphinx import Decoder as Sphinx
 
             self.rec = Sphinx(samprate=RATE)
+            if cfg["recognizer"] == "commands-en":
+                grammar = """#JSGF V1.0; grammar raya;
+                public <command> = system health | check your system for errors | diagnose the o c r problem |
+                    create a chart using <number> <number> and <number>;
+                <number> = one | two | three | four | five | six | seven | eight | nine | ten | twelve;"""
+                self.rec.add_jsgf_string("raya_commands", grammar)
+                self.rec.activate_search("raya_commands")
             if cfg["hands_free"]:
                 require(
                     all(self.rec.lookup_word(w) for w in self.phrase.split()),
@@ -434,7 +441,7 @@ def volume_pcm(chunks, volume):
 def test_audio(kind, cfg, stop, levels):
     """Local bounded diagnostics. Capture is metered and discarded."""
     with audio_client(fresh_if_idle=True) as sd:
-        device = selected_device(cfg, kind)
+        device = selected_device(cfg, "microphone" if kind == "calibration" else kind)
         if kind == "speaker":
             rate = int(sd.query_devices(device, "output")["default_samplerate"])
             require(8000 <= rate <= 192000, "Hoparlörün örnekleme hızı desteklenmiyor.")
@@ -467,6 +474,7 @@ def test_audio(kind, cfg, stop, levels):
         sd.check_input_settings(
             device=device, samplerate=RATE, channels=1, dtype="int16"
         )
+        samples = []
         last_sample = time.monotonic()
         failed = threading.Event()
 
@@ -475,7 +483,10 @@ def test_audio(kind, cfg, stop, levels):
             if frames != FRAME or status.input_overflow:
                 failed.set()
                 return
-            levels.append(analyze(bytes(data))[0])
+            measured = analyze(bytes(data))[0]
+            levels.append(measured)
+            if kind == "calibration" and len(samples) < 400:
+                samples.append(measured)
             last_sample = time.monotonic()
 
         with sd.RawInputStream(
@@ -496,3 +507,21 @@ def test_audio(kind, cfg, stop, levels):
                     time.monotonic() - last_sample < 2,
                     "Mikrofondan veri alınamadı. Aygıtı ve izni kontrol edin.",
                 )
+        if kind == "calibration" and not stop.is_set():
+            require(len(samples) >= 150, "Kalibrasyon için en az üç saniye gerekli")
+            quiet = sorted(samples[:50])[45]
+            spoken = sorted(samples[60:])[int((len(samples) - 60) * 0.9)]
+            require(
+                spoken > max(12, quiet * 1.8),
+                "Ses ve ortam gürültüsü ayrılmadı; yeniden kalibre edin",
+            )
+            gain = max(-12, min(24, round(20 * math.log10(3000 / max(1, spoken)))))
+            factor = 10 ** (gain / 20)
+            return dict(
+                gain_db=gain,
+                threshold=max(
+                    20, min(32000, round((quiet * 0.7 + spoken * 0.3) * factor))
+                ),
+                noise_rms=quiet,
+                speech_rms=spoken,
+            )

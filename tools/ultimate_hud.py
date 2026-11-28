@@ -19,6 +19,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     dest = parser.parse_args().directory
+    capture(dest, ("dashboard", "project-save", "camera", "agents", "memory-save"))
+
+
+def capture(dest, pages):
     dest.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         p = Profile(tmp)
@@ -37,7 +41,7 @@ def main():
                 idle_seconds=round(time.monotonic() - start, 2),
                 idle_rss_mib=round(proc.memory_info().rss / 1024**2, 2),
             )
-            for op in ("dashboard", "project-save", "camera", "agents", "memory-save"):
+            for op in pages:
                 start = time.perf_counter()
                 open_panel(app, op)
                 app.root.update_idletasks()

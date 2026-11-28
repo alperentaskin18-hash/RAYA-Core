@@ -10,8 +10,11 @@ from .core import require
 def interpret(p, text, now=None):
     raw = text.strip()
     lower = raw.lower().replace("i\u0307", "i")
+    if lower in ("neler yapabilirsin", "what can you do?"):
+        return studio.plan(p, "evolution-capabilities", {})
     if lower in (
         "check your system for errors",
+        "system health",
         "raya, check your system for errors",
         "sistem sağlığını denetle",
         "sistemi denetle",
@@ -35,6 +38,28 @@ def interpret(p, text, now=None):
             parts[2],
             int(parts[3]) if len(parts) > 3 else 30,
             parts[4] if len(parts) > 4 else "Aoede",
+        )
+    if lower in ("yöntemleri öner", "suggest workflows"):
+        from .methods import suggestions
+
+        return suggestions(p)
+    if lower.startswith(("yöntem oluştur ", "learn workflow ")):
+        from .methods import propose as workflow_proposal
+
+        return workflow_proposal(p, raw.split()[-1])
+    if lower.startswith(("düzeltmeyle sor:", "ask with correction:")):
+        from .context import prepare
+        import json
+
+        key, sep, prompt = raw.partition(":")[2].partition("|")
+        rule = p.get("corrections", key.strip())
+        require(sep and rule and prompt.strip(), "Düzeltme adı | soru")
+        return prepare(
+            p,
+            json.dumps(
+                dict(question=prompt, approved_preference=rule["revisions"][-1]),
+                ensure_ascii=False,
+            ),
         )
     if lower.startswith(("hafızamla sor:", "ask with memory:")):
         from . import context
@@ -197,7 +222,9 @@ def interpret(p, text, now=None):
                 hashlib.file_digest(stream, "sha256").hexdigest() == row["sha256"],
                 "Tamamlanan çıktı değişti",
             )
-        req = proposal(p, "file-copy", "desktop", row["file"])
+        req = proposal(
+            p, "file-copy", "desktop", row["file"], source_sha256=row["sha256"]
+        )
         require(req["content"]["version"] == before, "Çıktı aktarımdan önce değişti")
         return req
     from . import context
@@ -296,7 +323,11 @@ def interpret(p, text, now=None):
         return studio.plan(
             p, "backup-create-export", dict(name="snapshot-" + uuid4().hex[:12])
         )
-    if lower in ("ocr sorununu tanıla", "diagnose the ocr problem"):
+    if lower in (
+        "ocr sorununu tanıla",
+        "diagnose the ocr problem",
+        "diagnose the o c r problem",
+    ):
         return studio.plan(p, "ocr-check", {})
     graph = re.fullmatch(
         r"(çubuk|çizgi|pasta|dağılım|bar|line|pie|scatter) (?:grafik|chart)(?: (png|pdf))?\s*:\s*([0-9.,; +\-]+)",

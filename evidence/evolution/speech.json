@@ -1,0 +1,61 @@
+{
+  "reference": "go forward ten meters",
+  "language": "en",
+  "tests": [
+    {
+      "amplitude": 1,
+      "gain_db": 0,
+      "peak_frame_dbfs": -20.7,
+      "clipped_samples": 0,
+      "speech_detected": true,
+      "transcript": [
+        "go forward ten years"
+      ],
+      "noise_floor": 30.81
+    },
+    {
+      "amplitude": 0.12,
+      "gain_db": 0,
+      "peak_frame_dbfs": -39.1,
+      "clipped_samples": 0,
+      "speech_detected": true,
+      "transcript": [
+        "forward to"
+      ],
+      "noise_floor": 16.94
+    },
+    {
+      "amplitude": 0.12,
+      "gain_db": 18,
+      "peak_frame_dbfs": -39.1,
+      "clipped_samples": 0,
+      "speech_detected": true,
+      "transcript": [
+        "go forward ten meters"
+      ],
+      "noise_floor": 29.44
+    },
+    {
+      "amplitude": 0.04,
+      "gain_db": 24,
+      "peak_frame_dbfs": -48.6,
+      "clipped_samples": 0,
+      "speech_detected": true,
+      "transcript": [
+        "go forward ten meters"
+      ],
+      "noise_floor": 19.8
+    },
+    {
+      "amplitude": 4,
+      "gain_db": 0,
+      "peak_frame_dbfs": -8.6,
+      "clipped_samples": 0,
+      "speech_detected": true,
+      "transcript": [
+        "go forward ten years stuff"
+      ],
+      "noise_floor": 123.83
+    }
+  ]
+}

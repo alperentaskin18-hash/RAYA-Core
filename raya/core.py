@@ -186,18 +186,6 @@ def propose(profile, operation, destination, content, baseline, permissions):
 
         request["runtime_lock"] = lock(content)
     request.update(digest=digest(request), state="pending")
-    if request["operation"] == "studio" and request["state"] == "completed":
-        result = request.get("result")
-        if (
-            isinstance(result, dict)
-            and isinstance(result.get("file"), str)
-            and isinstance(result.get("sha256"), str)
-        ):
-            profile.put(
-                "artifact_context",
-                "completed",
-                {"receipt": token, "file": result["file"], "sha256": result["sha256"]},
-            )
     profile.put("requests", token, request)
     return {"id": token, **request}
 

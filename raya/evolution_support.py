@@ -118,6 +118,11 @@ def perform(p, op, a, check, emit):
                         and ".." not in Path(name).parts,
                         "Unsafe release entry",
                     )
+                    length = int(git(repo, "cat-file", "-s", sha))
+                    require(
+                        length <= 32 * 1024**2 and size + length <= 150 * 1024**2,
+                        "Release object size limit",
+                    )
                     raw = git(repo, "cat-file", "blob", sha)
                     size += len(raw)
                     require(size < 150 * 1024**2, "Release staging limit")

@@ -139,11 +139,16 @@ def validate_args(op, a):
     require(
         {"location", "source", "name", "version"}
         <= set(a)
-        <= {"location", "source", "name", "version", "replace_sha256"}
+        <= {"location", "source", "name", "version", "replace_sha256", "source_sha256"}
         and isinstance(a["location"], str)
         and (a["location"] in LOCATIONS or a["location"].startswith("selected:")),
         "Invalid transfer",
     )
+    if "source_sha256" in a:
+        require(
+            op == "file-copy" and re.fullmatch("[0-9a-f]{64}", a["source_sha256"]),
+            "Reviewed source digest required",
+        )
     if "replace_sha256" in a:
         require(
             op == "file-copy" and re.fullmatch(r"[a-f0-9]{64}", a["replace_sha256"]),
@@ -163,7 +168,7 @@ def validate_args(op, a):
     )
 
 
-def proposal(p, op, location, name, target=None, replace=False):
+def proposal(p, op, location, name, target=None, replace=False, source_sha256=None):
     from .studio import plan
 
     directory(p, location)
@@ -174,6 +179,8 @@ def proposal(p, op, location, name, target=None, replace=False):
         name=filename(target or name),
         version=stamp(src),
     )
+    if source_sha256:
+        args["source_sha256"] = source_sha256
     if replace:
         require(op == "file-copy", "Imports never overwrite")
         path = directory(p, location) / args["name"]
@@ -306,5 +313,6 @@ def import_text(p, name, expected):
 
 def imported_digest(p, name):
     path = directory(p, "imports") / filename(name)
-    require(stamp(path)[2] <= 65536, "Select a small text attachment")
+    limit = 4 * 1024**2 if path.suffix.lower() in (".png", ".jpg", ".jpeg") else 65536
+    require(stamp(path)[2] <= limit, "Select a bounded image or small text attachment")
     return hashlib.sha256(path.read_bytes()).hexdigest()

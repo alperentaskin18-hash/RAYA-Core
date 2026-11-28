@@ -342,6 +342,7 @@ def perform(p, op, a, check, emit):
                 f.close()
                 check()
                 os.link(tmp, target)
+                tmp.unlink()
                 try:
                     return preview(p, a["name"])
                 except BaseException:

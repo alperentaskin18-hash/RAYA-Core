@@ -10,7 +10,7 @@ from . import film
 
 def thumbnail(project, second, overlay=None):
     im = film.preview(project, second, overlay)
-    im.thumbnail((415, 235))
+    im.thumbnail((525, 295))
     return im
 
 
@@ -19,7 +19,7 @@ def timeline(app, body, project):
     from .studio_hud import review
 
     project = copy.deepcopy(project)
-    status = ttk.Label(body, text=film.TITLES[project["theme"]])
+    status = ttk.Label(body, text=project.get("title", film.TITLES[project["theme"]]))
     status.pack(anchor="w")
     stage = ttk.Frame(body)
     stage.pack(fill="both", expand=True)
@@ -32,6 +32,30 @@ def timeline(app, body, project):
     fields = ttk.Frame(body)
     fields.pack(fill="x")
     current = 0
+    undo = []
+    redo = []
+    autosave = tk.BooleanVar(body, value=False)
+
+    def save_draft():
+        if autosave.get():
+            from .reactor.services import protected
+            from .core import require
+
+            key = project["name"]
+            require(not protected(app.profile, project), "Protected project")
+            with app.profile.transaction():
+                require(
+                    app.profile.get("film_drafts", key)
+                    or len(app.profile.all("film_drafts")) < 16,
+                    "Taslak sınırı",
+                )
+                app.profile.put("film_drafts", key, project)
+
+    def remember():
+        undo.append(copy.deepcopy(project))
+        del undo[:-20]
+        redo.clear()
+
     name = tk.StringVar(body, value=project["name"])
     caption = tk.StringVar(body)
     duration = tk.IntVar(body)
@@ -166,10 +190,13 @@ def timeline(app, body, project):
         film.validate_args("project-save", candidate)
         if candidate.get("image") != project.get("image"):
             overlay = film.load_overlay(app.profile, candidate)
+        if project != candidate:
+            remember()
         for k in ("image", "audio", "scene_cues"):
             if k not in candidate:
                 project.pop(k, None)
         project.update(candidate)
+        save_draft()
         slider.configure(to=sum(s["seconds"] for s in project["scenes"]) - 0.05)
 
     def select(i):
@@ -310,6 +337,53 @@ def timeline(app, body, project):
         except (ValueError, tk.TclError) as e:
             status.configure(text=str(e))
 
+    def redraw():
+        nonlocal last, strip_key, overlay
+        scenes.delete(0, "end")
+        for i, scene in enumerate(project["scenes"]):
+            scenes.insert("end", f"{i + 1:02}  {scene['caption']}")
+        select(min(current, len(project["scenes"]) - 1))
+        scenes.selection_set(current)
+        name.set(project["name"])
+        quality.set(project["quality"])
+        aspect.set(project["aspect"])
+        for k, var in refs.items():
+            var.set(project.get(k, {}).get("name", "—"))
+        cues.set(project.get("scene_cues", False))
+        overlay = film.load_overlay(app.profile, project)
+        slider.configure(to=sum(s["seconds"] for s in project["scenes"]) - 0.05)
+        last = strip_key = None
+        save_draft()
+
+    def restore(src, dest):
+        if src:
+            dest.append(copy.deepcopy(project))
+            project.clear()
+            project.update(src.pop())
+            redraw()
+
+    drag = None
+
+    def press_scene(event):
+        nonlocal drag
+        drag = scenes.nearest(event.y)
+
+    def release_scene(event):
+        nonlocal drag, current
+        target = scenes.nearest(event.y)
+        if drag is not None and target != drag:
+            try:
+                update()
+                remember()
+                project["scenes"].insert(target, project["scenes"].pop(drag))
+                current = target
+                redraw()
+            except (ValueError, tk.TclError) as exc:
+                status.configure(text=str(exc))
+        drag = None
+
+    scenes.bind("<ButtonPress-1>", press_scene, add="+")
+    scenes.bind("<ButtonRelease-1>", release_scene, add="+")
     buttons = ttk.Frame(body)
     buttons.pack(fill="x")
     for label, fn in (
@@ -320,4 +394,18 @@ def timeline(app, body, project):
         ("Üretimi durdur", app.operator.cancel_active),
     ):
         ttk.Button(buttons, text=label, command=fn).pack(side="left")
+    tools = ttk.Frame(body)
+    tools.pack(fill="x")
+    ttk.Button(tools, text="Geri al", command=lambda: restore(undo, redo)).pack(
+        side="left"
+    )
+    ttk.Button(tools, text="Yinele", command=lambda: restore(redo, undo)).pack(
+        side="left"
+    )
+    ttk.Checkbutton(
+        tools,
+        text="Düzenlenen sahneleri taslak olarak kaydet",
+        variable=autosave,
+        command=save_draft,
+    ).pack(side="left")
     refresh()

@@ -136,6 +136,12 @@ class Operator:
         self.a.toast(str(services.visible(self.p, str(exc))))
 
     def submit(self, text):
+        if self.active and text.strip().casefold() in (
+            "son çıktıyı masaüstüne kaydet",
+            "save last output to my desktop",
+        ):
+            self.error("Etkin işlem tamamlandığında ilgili çıktıyı seçin.")
+            return
         try:
             with self.p.transaction():
                 result = services.command(self.p, text)

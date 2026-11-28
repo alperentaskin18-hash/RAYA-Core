@@ -285,7 +285,11 @@ def open_panel(app, initial):
                 "Gelgit · kısa film": "tides",
                 "Fırtına · sinema": "storm",
             }
-            pick = ttk.Combobox(source, values=[*names, *stored], state="readonly")
+            drafts = app.profile.all("film_drafts")
+            draft_names = {"Taslak · " + k: v for k, v in drafts.items()}
+            pick = ttk.Combobox(
+                source, values=[*names, *stored, *draft_names], state="readonly"
+            )
             pick.current(0)
             pick.pack(side="left")
             main = ttk.Frame(body)
@@ -298,7 +302,11 @@ def open_panel(app, initial):
                 editing.timeline(
                     app,
                     main,
-                    film.template(names[key]) if key in names else stored[key],
+                    film.template(names[key])
+                    if key in names
+                    else draft_names[key]
+                    if key in draft_names
+                    else stored[key],
                 )
 
             pick.bind("<<ComboboxSelected>>", load)

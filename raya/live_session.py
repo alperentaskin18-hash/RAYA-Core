@@ -142,12 +142,12 @@ def perform(p, op, a, check, emit):
     route = engine.config(p)["routes"][alias]
     # Same verified credential/project/pool and quota controls as text inference.
     check()
-    model = native_model(p, route)
     evidence = cloud.google_unbilled(p, route)
     require(
         evidence and evidence["unbilled"],
         "Google anahtar sahipliği ve faturalandırılmayan proje kanıtı gerekli",
     )
+    model = native_model(p, route)
     # Native Live models can be absent from the chat compatibility catalog.
     with p.transaction():
         now = int(time.time())
@@ -190,6 +190,7 @@ def perform(p, op, a, check, emit):
     require(amount <= engine.config(p)["budget"], "Canlı oturum token bütçesini aşıyor")
     cloud.reserve(p, alias, route, {"max_output_tokens": 1024}, amount, token)
     state = "failed"
+    peak_tokens = 0
 
     async def session():
         gain = InputGain(cfg)
@@ -311,10 +312,20 @@ def perform(p, op, a, check, emit):
                             )
 
                     async def receive():
+                        nonlocal peak_tokens
                         nonlocal remainder
                         while True:
                             async for event in live.receive():
                                 check()
+                                usage = getattr(event, "usage_metadata", None)
+                                if usage:
+                                    count = getattr(usage, "total_token_count", None)
+                                    if type(count) is int:
+                                        peak_tokens = max(peak_tokens, count)
+                                        require(
+                                            peak_tokens <= amount,
+                                            "Canlı oturum bütçesi doldu",
+                                        )
                                 if event.tool_call:
                                     responses = []
                                     for call in event.tool_call.function_calls[:4]:
@@ -424,7 +435,10 @@ def perform(p, op, a, check, emit):
 
         asyncio.run(supervised())
         state = "completed"
-    except (engine.Cancelled, ValueError):
+    except engine.Cancelled:
+        state = "cancelled"
+        raise
+    except ValueError:
         raise
     except Exception as exc:
         raise ValueError(
@@ -440,4 +454,9 @@ def perform(p, op, a, check, emit):
                 latency_ms=round((time.monotonic() - started) * 1000),
             ),
         )
-    return dict(state=state, route=alias, raw_audio_saved=False)
+    return dict(
+        state=state,
+        route=alias,
+        raw_audio_saved=False,
+        peak_reported_tokens=peak_tokens or None,
+    )

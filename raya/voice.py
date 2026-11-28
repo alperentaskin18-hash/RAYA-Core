@@ -63,10 +63,18 @@ def configure(profile, patch):
         type(cfg["volume"]) is int and 0 <= cfg["volume"] <= 100,
         "invalid playback volume",
     )
-    require(type(cfg["gain_db"]) is int and -12 <= cfg["gain_db"] <= 24 and type(cfg["agc"]) is bool, "Gain must be -12..24 dB")
-    require(cfg["recognizer"] in ("vosk", "pocketsphinx"), "invalid recognizer")
     require(
-        cfg["recognizer"] != "pocketsphinx" or cfg["language"] == "en",
+        type(cfg["gain_db"]) is int
+        and -12 <= cfg["gain_db"] <= 24
+        and type(cfg["agc"]) is bool,
+        "Gain must be -12..24 dB",
+    )
+    require(
+        cfg["recognizer"] in ("vosk", "pocketsphinx", "commands-en"),
+        "invalid recognizer",
+    )
+    require(
+        cfg["recognizer"] == "vosk" or cfg["language"] == "en",
         "Türkçe için Vosk ve yerel bir Türkçe model klasörü seçin. PocketSphinx yalnızca İngilizcedir.",
     )
     require(cfg["synthesis"] in ("piper", "espeak", *CLOUD), "invalid synthesizer")
@@ -112,6 +120,7 @@ class Segmenter:
         self.frames = self.quiet = 0
         self.partial = ""
         from .signal_audio import InputGain
+
         self.gain = InputGain(cfg)
         self.noise_floor = 0.0
 

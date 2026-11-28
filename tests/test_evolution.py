@@ -214,3 +214,139 @@ class EvolutionTests(unittest.TestCase):
         self.assertEqual(
             self.op("engineering-repair", {"target": "absent"})["state"], "failed"
         )
+
+    def test_observational_worker_recovery_is_single_use(self):
+        import time
+
+        with self.p.transaction():
+            req = studio.plan(self.p, "ocr-check", {})
+            row = self.p.get("requests", req["id"])
+            row["state"] = "in_progress"
+            self.p.put("requests", req["id"], row)
+            self.p.put(
+                "worker_leases",
+                req["id"],
+                dict(
+                    pid=999999, started=1, beat=time.time() - 120, operation="ocr-check"
+                ),
+            )
+        with patch("raya.worker_health.status", return_value="exited"):
+            r = self.op("worker-recover", dict(request=req["id"]))
+            self.assertEqual(r["result"]["approval"]["state"], "pending")
+            self.assertEqual(
+                self.op("worker-recover", dict(request=req["id"]))["state"], "failed"
+            )
+        self.assertEqual(self.p.get("requests", req["id"])["state"], "failed")
+
+    def test_versioned_correction_and_repeated_workflow(self):
+        c = dict(name="language", revision=0, text="Türkçe")
+        self.assertEqual(self.op("correction-save", c)["state"], "completed")
+        self.assertEqual(self.op("correction-save", c)["state"], "failed")
+        self.op("correction-save", dict(c, revision=1, text="English"))
+        self.op("correction-undo", dict(name="language", revision=2))
+        self.assertEqual(self.p.get("corrections", "language")["revisions"], ["Türkçe"])
+        self.op("correction-delete", dict(name="language", revision=3))
+        for _ in range(3):
+            self.op("evolution-health", {})
+        from raya import methods
+
+        pair = "evolution-health/evolution-health"
+        self.assertEqual(methods.suggestions(self.p)[pair], 2)
+        with self.p.transaction():
+            req = methods.propose(self.p, pair)
+        self.assertEqual(req["state"], "pending")
+        self.assertEqual(req["content"]["steps"][1]["after"], [0])
+
+    def test_memory_selected_for_conversation_is_bounded(self):
+        from raya import context
+
+        self.op(
+            "memory-save",
+            dict(name="language", text="Türkçe yanıt", days=0, category="preference"),
+        )
+        self.op(
+            "memory-save",
+            dict(
+                name="private-project",
+                text="Other unselected fact",
+                days=0,
+                category="objective",
+            ),
+        )
+        with patch.object(
+            context, "prepare", return_value={"state": "pending"}
+        ) as routed:
+            with self.p.transaction():
+                command(self.p, "Hafızamla sor: Türkçe | Hangi dil?")
+        prompt = routed.call_args.args[1]
+        self.assertIn("Türkçe yanıt", prompt)
+        self.assertNotIn("Other unselected", prompt)
+        with self.assertRaises(ValueError):
+            with self.p.transaction():
+                command(self.p, "Hafızamla sor: Türkçe | Hangi dil?")
+
+    def test_omniroute_quota_scope_never_proves_cost(self):
+        from raya import intelligence, engine, cloud
+
+        with self.p.transaction():
+            engine.configure(
+                self.p,
+                dict(
+                    offline=False,
+                    routes={
+                        "omni": {
+                            "provider": "omniroute",
+                            "model": "fixed",
+                            "upstream": "gemini",
+                            "account": "test",
+                        }
+                    },
+                ),
+            )
+        row = dict(provider="gemini", accountId="test", allowed=True)
+        with patch.object(cloud, "get_json", return_value=(row, {})):
+            result = self.op("omni-account-check", {"route": "omni"})
+        self.assertTrue(result["result"]["issuance_allowed"])
+        self.assertEqual(
+            cloud.classification(
+                self.p, "omni", engine.config(self.p)["routes"]["omni"]
+            ),
+            "unknown",
+        )
+        with self.assertRaises(ValueError):
+            engine.prepare(self.p, dict(route="omni", prompt="ping"))
+        self.assertFalse(self.p.all("cloud_reservations"))
+
+    def test_png_disclosure_bound_to_exact_import(self):
+        from PIL import Image
+        from raya import intelligence, files
+        import hashlib
+
+        path = files.directory(self.p, "imports") / "sample.png"
+        Image.new("RGB", (16, 16), "orange").save(path)
+        ref = {
+            "file": path.name,
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        }
+        self.assertTrue(
+            intelligence.image_content(self.p, ref)["image_url"]["url"].startswith(
+                "data:image/jpeg;base64,"
+            )
+        )
+        Image.new("RGB", (16, 16), "green").save(path)
+        with self.assertRaises(ValueError):
+            intelligence.image_content(self.p, ref)
+
+    def test_release_and_research_denials(self):
+        from raya import evolution_support
+
+        with self.assertRaises(ValueError):
+            studio.plan(self.p, "official-doc", dict(topic="http://localhost"))
+        self.assertEqual(
+            self.op("official-doc", dict(topic="openai"))["state"], "failed"
+        )
+        self.assertEqual(
+            self.op("update-stage", dict(base="a" * 40, commit="b" * 40))["state"],
+            "failed",
+        )
+        self.assertIsNone(self.p.get("release_preview", "active"))

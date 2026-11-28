@@ -135,6 +135,11 @@ def copy(src, target, a, check):
                 out.flush()
                 os.fsync(out.fileno())
             check()
+            if "source_sha256" in a:
+                require(
+                    digest.hexdigest() == a["source_sha256"],
+                    "Completed artifact content changed",
+                )
             if "replace_sha256" in a:
                 require(
                     identity(os.stat(name, follow_symlinks=False, **folder))

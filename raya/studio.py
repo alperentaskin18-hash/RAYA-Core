@@ -22,6 +22,19 @@ CHART_EXAMPLE = dict(
 )
 
 CATALOG = {
+    **{
+        op: ("methods", ["profile.correction"], args)
+        for op, args in (
+            (
+                "correction-save",
+                {"name": "language", "revision": 0, "text": "Türkçe yanıt ver"},
+            ),
+            ("correction-undo", {"name": "language", "revision": 1}),
+            ("correction-delete", {"name": "language", "revision": 1}),
+        )
+    },
+    "evolution-capabilities": ("evolution", ["profile.inspect"], {}),
+    "worker-recover": ("worker_health", ["worker.recover"], {"request": "id"}),
     "omni-account-check": ("intelligence", ["network.quota"], {"route": "omni"}),
     "official-doc": (
         "evolution_support",
@@ -526,7 +539,16 @@ def execute(p, req, emit, stop):
     op, a = req["destination"], req["content"]
     module = validate(op, a)
 
+    from .worker_health import lease
+    import time
+
+    heartbeat = None
+
     def check():
+        nonlocal heartbeat
+        if heartbeat and time.time() - heartbeat["beat"] >= 5:
+            heartbeat["beat"] = time.time()
+            p.put("worker_leases", req["request_id"], heartbeat)
         if (
             (stop and stop.is_set())
             or digest(epoch(p)) != req["baseline"]
@@ -554,12 +576,16 @@ def execute(p, req, emit, stop):
             p.put("workspaces", name, a)
             p.put("workspace_revision", name, req["request_id"])
         return {"workspace": a["name"]}
+    heartbeat = lease(p, req)
+    p.put("worker_leases", req["request_id"], heartbeat)
     try:
         return module.perform(p, op, a, check, emit)
     except (Cancelled, ValueError, OSError, ImportError, RuntimeError):
         raise
     except Exception as exc:
         raise ValueError(f"{op}: {type(exc).__name__}: {str(exc)[:250]}") from exc
+    finally:
+        p.drop("worker_leases", req["request_id"])
 
 
 def command(p, cmd, a):

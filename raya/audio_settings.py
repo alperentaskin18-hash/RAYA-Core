@@ -97,6 +97,7 @@ class AudioSettings:
         for label, job in (
             ("Aygıtları yenile", "refresh"),
             ("Mikrofonu test et", "microphone"),
+            ("Kalibre et", "calibration"),
             ("Hoparlörü test et", "speaker"),
         ):
             ttk.Button(actions, text=label, command=lambda j=job: self.start(j)).pack(
@@ -116,7 +117,7 @@ class AudioSettings:
             ("agc", "Otomatik giriş kazancı", ("Açık", "Kapalı")),
             ("threshold", "Mikrofon eşiği (RMS, düşük = hassas)", None),
             ("language", "Konuşma dili", ("Türkçe", "English")),
-            ("recognizer", "Konuşma tanıma", ("vosk", "pocketsphinx")),
+            ("recognizer", "Konuşma tanıma", ("vosk", "pocketsphinx", "commands-en")),
             ("asr_model", "Vosk model klasörü", None),
             ("synthesis", "Yerel seslendirme", ("espeak", "piper")),
             ("tts_model", "Piper modeli (.onnx)", None),
@@ -268,13 +269,14 @@ class AudioSettings:
             return
         cfg = {}
         if job != "refresh":
-            idx, ident = self.devices[job]
-            if idx is not None and (idx, ident) not in self.choices[job].values():
+            channel = "microphone" if job == "calibration" else job
+            idx, ident = self.devices[channel]
+            if idx is not None and (idx, ident) not in self.choices[channel].values():
                 self.status.set(
                     "Seçilen aygıt kullanılamıyor. Aygıtları yenileyip tekrar seçin."
                 )
                 return
-            cfg = {job: idx, job + "_id": ident}
+            cfg = {channel: idx, channel + "_id": ident}
             if job == "speaker":
                 try:
                     cfg["volume"] = int(self.fields["volume"].get())
@@ -285,7 +287,11 @@ class AudioSettings:
                     return
             elif not dialogs.askyesno(
                 "Mikrofon izni",
-                "Seçilen giriş sekiz saniye boyunca ölçülsün mü? Ses kaydedilmez veya gönderilmez.",
+                (
+                    "İlk saniye sessiz kalın, sonra normal uzaklıktan konuşun. Sekiz saniye ölçülsün mü?"
+                    if job == "calibration"
+                    else "Seçilen giriş sekiz saniye boyunca ölçülsün mü? Ses kaydedilmez veya gönderilmez."
+                ),
                 parent=self.window,
             ):
                 return
@@ -295,6 +301,7 @@ class AudioSettings:
         self.status.set(
             {
                 "refresh": "Aygıtlar aranıyor…",
+                "calibration": "Önce bir saniye sessizlik, ardından normal sesle konuşun.",
                 "microphone": "Mikrofon ölçülüyor…",
                 "speaker": "Yerel test tonu çalınıyor…",
             }[job]
@@ -310,10 +317,20 @@ class AudioSettings:
     def poll(self):
         if self.levels:
             import math
+
             rms = self.levels.pop()
             self.meter["value"] = rms
-            db = 20*math.log10(max(1, rms)/32768)
-            self.status.set(f"{db:.1f} dBFS · Normal uzaklıkta konuşun. " + ("Giriş kazancını azaltın." if db > -6 else "Kazancı artırıp yeniden deneyin." if db < -40 else "Konuşma düzeyi uygun."))
+            db = 20 * math.log10(max(1, rms) / 32768)
+            self.status.set(
+                f"{db:.1f} dBFS · Normal uzaklıkta konuşun. "
+                + (
+                    "Giriş kazancını azaltın."
+                    if db > -6
+                    else "Kazancı artırıp yeniden deneyin."
+                    if db < -40
+                    else "Konuşma düzeyi uygun."
+                )
+            )
         if self.worker.is_alive():
             self.timer = self.window.after(40, self.poll)
             return
@@ -321,6 +338,13 @@ class AudioSettings:
         self.worker = self.timer = None
         state, value = self.results.get_nowait()
         self.meter["value"] = 0
+        if self.job == "calibration" and state == "ok" and value:
+            for k in ("gain_db", "threshold"):
+                self.fields[k].set(value[k])
+            self.status.set(
+                "Kalibrasyon tamamlandı. Önerilen değerleri uygulamak için Kaydet’i seçin."
+            )
+            return
         if self.job == "refresh":
             self.list_devices(value if state == "ok" else [])
         self.status.set(
