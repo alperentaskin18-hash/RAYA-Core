@@ -404,7 +404,9 @@ def main():
         from ultimate_hud import capture
 
         return capture(
-            dest, ("evolution-health", "project-save", "schedule", "chart-export")
+            dest,
+            ("evolution-health", "project-save", "schedule", "chart-export"),
+            prepare=lambda p: done(p, "evolution-health", {}),
         )
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)

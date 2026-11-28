@@ -22,7 +22,7 @@ def main():
     capture(dest, ("dashboard", "project-save", "camera", "agents", "memory-save"))
 
 
-def capture(dest, pages):
+def capture(dest, pages, prepare=None):
     dest.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         p = Profile(tmp)
@@ -41,6 +41,8 @@ def capture(dest, pages):
                 idle_seconds=round(time.monotonic() - start, 2),
                 idle_rss_mib=round(proc.memory_info().rss / 1024**2, 2),
             )
+            if prepare:
+                prepare(p)
             for op in pages:
                 start = time.perf_counter()
                 open_panel(app, op)

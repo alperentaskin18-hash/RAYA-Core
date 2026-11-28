@@ -1,19 +1,19 @@
 {
   "baseline": 107,
-  "new_tests": 20,
-  "source_revision": "20e2861",
+  "new_tests": 22,
+  "source_revision": "90fc6a6262b5c1a8756e115169bc8a9e3d3929f8",
   "local": {
     "311": {
-      "tests": 127,
-      "seconds": 21.989,
+      "tests": 129,
+      "seconds": 22.563,
       "skipped": 0,
       "errors": 0,
       "failures": 0,
       "display": "Linux virtual Xorg"
     },
     "312": {
-      "tests": 127,
-      "seconds": 22.985,
+      "tests": 129,
+      "seconds": 23.05,
       "skipped": 0,
       "errors": 0,
       "failures": 0,

@@ -73,7 +73,7 @@ PASS applies to the stated, reproducible scope. PARTIAL identifies a working pat
 | Intelligence 6 | PARTIAL | Four locally synthesized English requests passed through real PocketSphinx. One correctly recognized reviewed chart executed, one wrong dataset was denied and two incomplete commands were declined. [Acoustic task evidence](evidence/evolution/spoken.json) |
 | Intelligence 7–8 | PASS locally | Prior approved memory retrieved for an explicit conversational query; a paid/uncertain route remains ineligible. [Tests](tests/test_evolution.py) |
 | Intelligence 9 | PARTIAL | Installed SDK schemas, cancellation and dropped-transport fixtures verified both device closures, client closure and terminal quota records. Physical/network acceptance outstanding. [Lifecycle evidence](evidence/evolution/live-fixture.json) |
-| Intelligence 10 | Regression suite | Baseline and new test results are reported per platform in the branch CI. |
+| Intelligence 10 | Regression suite | 107 baseline and 22 added tests passed under both local interpreters. [Local results](evidence/evolution/regression.json) |
 
 OmniRoute 3.8.48 can indicate whether an account may issue a request. Its quota response does not establish upstream pricing, which credential performs generation, or enforce a zero maximum charge and disabled paid fallback. Automatic aliases remain inadmissible. On Gemini the adapter verifies the API key's project and current Cloud Billing state against Google. Native Live requires a compatible model with `bidiGenerateContent`, separate mic consent and a fresh budget reservation. Direct OpenAI requires separate API entitlement and spend evidence. A ChatGPT subscription is insufficient. No live inference, model training, provider usage charges or production updates occurred.
 
@@ -88,9 +88,9 @@ Same 1672×941 Linux virtual display, Python 3.12, previous MEGA UPDATE 01.1 evi
 | 60 mode FPS / frame interval p95 | 59.52 / 18.84 ms | 60.04 / 19.05 ms |
 | Process CPU, 30 / 60 mode | 38.5% / 68.0% | 35.6% / 65.7% |
 | Peak RSS | 97.68 MiB | 99.00 MiB |
-| Workflow page idle RSS / CPU | 63.36 MiB / 1.5% | 64.24 MiB / 1.5% |
+| Workflow page idle RSS / CPU | 63.36 MiB / 1.5% | 65.05 MiB / 2.5% |
 
-Tab-to-draw took 11.89–27.21 ms. The four measured Studio screens opened in 27.15–42.36 ms. The three videos rendered in 6.24, 4.41 and 15.55 seconds and occupy 4,182,993 bytes total. Linux screenshot crops show the actual Tk panels. The existing HUD artwork has its original publication restrictions. [Current HUD measurements](evidence/evolution/metrics.json) · [Panel measurements](evidence/evolution/studio-timing.json) · [Prior measurements](evidence/ultimate/metrics.json) · [Provenance](PROVENANCE.md)
+Tab-to-draw took 11.89–27.21 ms. The four measured Studio screens opened in 23.54–38.27 ms. The three videos rendered in 6.24, 4.41 and 15.55 seconds and occupy 4,182,993 bytes total. Linux screenshot crops show the actual Tk panels. The existing HUD artwork has its original publication restrictions. [Current HUD measurements](evidence/evolution/metrics.json) · [Panel measurements](evidence/evolution/studio-timing.json) · [Prior measurements](evidence/ultimate/metrics.json) · [Provenance](PROVENANCE.md)
 
 ## Windows physical acceptance
 
