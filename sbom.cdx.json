@@ -150,7 +150,7 @@
     },
     {
       "type": "library",
-      "bom-ref": "numpy",
+      "bom-ref": "numpy-manual-fixture-2.3.5",
       "name": "NumPy",
       "version": "2.3.5",
       "scope": "excluded",
