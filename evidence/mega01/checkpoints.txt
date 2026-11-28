@@ -7,3 +7,4 @@ D14 — Persist notification schedules, resource edges and restart catch-up. Foc
 D15 — Scoped workflow checkpoints, pause, emergency stop and guarded rollback. Focused suite passed.
 D16 — Render original rigged character timeline to MP4 and GIF. Focused suite passed.
 D17 — Produce vertical storyboard with timed subtitles, transitions and optional PCM audio. Focused suite passed.
+D18 — Render layered cinematic landscape with parallax, atmosphere and camera movement. Focused suite passed.

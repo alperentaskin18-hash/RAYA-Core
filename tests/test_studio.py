@@ -93,3 +93,9 @@ class Studio(unittest.TestCase):
         cfg=studio.CATALOG["shorts"][2]
         self.assertEqual(frame(16,.25,cfg).size,(540,960))
         with self.assertRaises(ValueError):self.proposal("shorts",dict(cfg,seconds=4))
+
+    def test_procedural_cinema(self):
+        from raya.cinema import frame
+        cfg=studio.CATALOG["cinema"][2]
+        self.assertEqual(frame(1,.2,cfg).tobytes(),frame(1,.2,cfg).tobytes())
+        self.assertNotEqual(frame(0,0,cfg).tobytes(),frame(25,.8,cfg).tobytes())
