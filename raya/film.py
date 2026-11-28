@@ -61,12 +61,12 @@ CAPTIONS = {
 OUTPUTS = {"720p": 720, "1080p": 1080, "4K": 2160}
 
 
-def template(theme, seconds=60):
+def template(theme, seconds=60, captions=None):
     require(
         theme in MEDIA and type(seconds) is int and 4 <= seconds <= 120,
         "Unknown subject or duration",
     )
-    captions = CAPTIONS[theme]
+    captions = captions or CAPTIONS[theme]
     if seconds < len(captions):
         captions = [
             captions[round(i * (len(captions) - 1) / (seconds - 1))]
@@ -105,6 +105,20 @@ def template(theme, seconds=60):
 
 def parse(text):
     normal = text.strip(". ").lower().replace("i\u0307", "i")
+    from . import story_language as tr
+
+    special = re.fullmatch(
+        r"(\d+) saniyelik (teleskop|deniz feneri|sis) filmi (?:oluştur|hazırla)", normal
+    )
+    if special:
+        theme, name, title, captions = tr.STORIES[special[2]]
+        return dict(
+            template(theme, int(special[1]), captions),
+            name=name,
+            title=title,
+            language="tr",
+            motif=special[2],
+        )
     eng = re.fullmatch(
         r"create (?:a |an )?(\d+)[- ]second (stickman|cinematic|vertical|shorts) video about (space|tides|a storm|storm)( and save it to my desktop)?",
         normal,
@@ -126,7 +140,9 @@ def parse(text):
     require(
         MEDIA[theme] == kind, "Bu konu ve motor birleşimi için çevrimdışı şablon yok"
     )
-    cfg = template(theme, int(seconds))
+    cfg = template(theme, int(seconds), tr.CAPTIONS[theme] if tur else None)
+    if tur:
+        cfg.update(language="tr", title=tr.TITLES[theme])
     if dest:
         cfg["destination"] = "desktop"
     return cfg
@@ -147,10 +163,22 @@ def validate_args(op, a):
             "image",
             "audio",
             "scene_cues",
+            "title",
+            "language",
+            "motif",
         },
         "Invalid project fields",
     )
     identifier(a["name"], "project")
+    require(a.get("language", "en") in ("tr", "en"), "Invalid caption language")
+    text_field(a.get("title", "Film"), "film title", 64)
+    if "motif" in a:
+        from .story_language import STORIES
+
+        require(
+            a["motif"] in STORIES and STORIES[a["motif"]][0] == a["theme"],
+            "Unsupported scene motif",
+        )
     theme = a["theme"]
     require(
         theme in MEDIA
@@ -318,14 +346,16 @@ def scene_image(a, i, t):
             i,
             dict(
                 s,
-                title=("The rising tide", "The turning tide", "The returning shore")[
-                    min(2, 3 * i // len(a["scenes"]))
-                ],
+                title=(
+                    ("Yükseliş", "Dönüş", "Kıyıya dönüş")
+                    if a.get("language") == "tr"
+                    else ("The rising tide", "The turning tide", "The returning shore")
+                )[min(2, 3 * i // len(a["scenes"]))],
                 scene=s["environment"],
             ),
             t,
-            heading=TITLES["tides"],
-            series=f"TIDE LOG   /   {i + 1:02} · {len(a['scenes']):02}",
+            heading=a.get("title", TITLES["tides"]),
+            series=f"{'KIYI GÜNLÜĞÜ' if a.get('language') == 'tr' else 'TIDE LOG'}   /   {i + 1:02} · {len(a['scenes']):02}",
             animated=True,
         )
     else:
@@ -355,6 +385,43 @@ def scene_image(a, i, t):
                 x = (j * 97 - int(t * 80)) % im.width
                 y = (j * 37 + int(t * 280)) % im.height
                 d.line((x, y, x - 6, y + 14), fill=(190, 217, 220, 120))
+    motif = a.get("motif")
+    if motif:
+        layer = Image.new("RGBA", im.size)
+        fx = ImageDraw.Draw(layer)
+        w, h = im.size
+        if motif == "teleskop":
+            x, y = 690, 350
+            angle = -0.4 - 0.4 * u
+            fx.line((x, y, x - 40, y + 70), fill="#748a96", width=7)
+            fx.line((x, y, x + 42, y + 70), fill="#748a96", width=7)
+            fx.line(
+                (x - 20, y + 8, x + 90 * math.cos(angle), y + 90 * math.sin(angle)),
+                fill="#d3a950",
+                width=19,
+            )
+        elif motif == "deniz feneri":
+            x, y = w * 0.78, h * 0.49
+            fx.polygon(
+                [(x - 14, y + 57), (x + 16, y + 57), (x + 8, y), (x - 8, y)],
+                fill="#ffe2b8",
+            )
+            fx.polygon(
+                [
+                    (x, y),
+                    (x - 220 * math.cos(t * 2), y - 35),
+                    (x - 220 * math.cos(t * 2), y + 14),
+                ],
+                fill=(255, 238, 150, 100),
+            )
+        else:
+            for band in range(7):
+                x = int((t * 25 + band * 167) % (w + 180)) - 100
+                fx.ellipse(
+                    (x, h * 0.38 + band * 8, x + 230, h * 0.51 + band * 8),
+                    fill=(220, 237, 239, 65),
+                )
+        im = Image.alpha_composite(im.convert("RGBA"), layer).convert("RGB")
     size = dimensions(a, 540)
     if a["theme"] == "tides" and a["aspect"] != "9:16":
         canvas = Image.new("RGB", size, "#102631")
@@ -374,7 +441,12 @@ def scene_image(a, i, t):
         h, w = im.height, im.width
         d = ImageDraw.Draw(im, "RGBA")
         d.rectangle((0, h - 85, w, h), fill=(7, 17, 28, 215))
-        d.text((24, h - 74), TITLES[a["theme"]].upper(), font=font(15), fill="#94d9d0")
+        d.text(
+            (24, h - 74),
+            a.get("title", TITLES[a["theme"]]).upper(),
+            font=font(15),
+            fill="#94d9d0",
+        )
         paragraph(d, (24, h - 49), s["caption"], 22, w - 48, "#fff5df")
     return im
 

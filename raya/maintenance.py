@@ -13,7 +13,7 @@ from .reactor.services import protected
 
 
 def validate_args(op, a):
-    if op in ("backup", "backup-export", "diagnostics"):
+    if op in ("backup", "backup-create-export", "backup-export", "diagnostics"):
         require(set(a) == {"name"}, "Backup name required")
     elif op == "restore":
         require(
@@ -309,7 +309,15 @@ def perform(p, op, a, check, emit):
         )
     if op == "restore":
         return restore(p, a, check)
+    if op == "backup-create-export":
+        created = perform(p, "backup", a, check, emit)
+        out = perform(p, "backup-export", a, check, emit)
+        return dict(out, snapshot=created)
     if op == "backup-export":
+        require(
+            backup_path(p, a["name"]).is_file(),
+            "Yedek bulunamadı. Önce ‘Yedek al’ ile oluşturup dışa aktarın.",
+        )
         from .files import publish
 
         data, _ = read_backup(p, a["name"])
@@ -334,6 +342,7 @@ def perform(p, op, a, check, emit):
                 f.close()
                 check()
                 os.link(tmp, target)
+                tmp.unlink()
                 try:
                     return preview(p, a["name"])
                 except BaseException:

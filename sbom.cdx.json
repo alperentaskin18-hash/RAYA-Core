@@ -150,7 +150,7 @@
     },
     {
       "type": "library",
-      "bom-ref": "numpy",
+      "bom-ref": "numpy-manual-fixture-2.3.5",
       "name": "NumPy",
       "version": "2.3.5",
       "scope": "excluded",
@@ -493,6 +493,21 @@
           "content": "49b28c5f16addd40239a66949973458769b7056fb7752c30ac0d53389d09a552"
         }
       ]
+    },
+    {
+      "type": "library",
+      "name": "google-genai",
+      "version": "2.34.0",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "bom-ref": "google-genai",
+      "description": "Official Google GenAI Python SDK used by the optional Live audio adapter. Installation inventory in evidence/evolution/live-dependencies.json."
     }
   ],
   "dependencies": [
@@ -524,7 +539,8 @@
         "poppler",
         "tkdnd",
         "tessdata-fast-tr",
-        "gyan-full-8.1.1"
+        "gyan-full-8.1.1",
+        "google-genai"
       ]
     },
     {

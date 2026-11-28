@@ -174,6 +174,9 @@ def _render(p, op, a, check, frame, size, output_size, audio):
                 if i % fps == 0:
                     import time
 
+                    if psutil.cpu_percent() > 92:
+                        check()
+                        time.sleep(0.04 if mode == "low" else 0.015)
                     deadline = time.monotonic() + 8
                     while psutil.virtual_memory().available < 128 * 1024**2:
                         check()

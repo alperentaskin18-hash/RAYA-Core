@@ -15,7 +15,7 @@ from ..core import Profile
 from . import services
 
 
-def execute(directory, ident, fingerprint, allow, out, stopping):
+def execute(directory, ident, fingerprint, allow, out, stopping, muted=None):
     p = Profile(directory)
     try:
 
@@ -38,7 +38,11 @@ def execute(directory, ident, fingerprint, allow, out, stopping):
             if out.qsize() < 2
             else None
         )
+        emit.review_local = lambda request: out.put(
+            ("local-review", (ident, request)), timeout=1
+        )
         emit.preview = preview
+        emit.muted = muted
         with p.transaction():
             result = services.review(
                 p,
@@ -67,24 +71,29 @@ class Operator:
         self.window = None
         self.thread = None
         self.proc = None
+        self.nested = None
         self.output = queue.Queue(maxsize=64)
         self.stopping = threading.Event()
+        self.muted = threading.Event()
         self.active = None
         self.capture_indicator = None
         self.hidden_preview = None
         self.owned = set()
         self.log = ""
+        self.details = ""
         self.timer = None
         self.done = None
         self.existing_request = None
         self.control_command = None
 
     def show(self, value, append=False):
-        text = (
-            value
-            if isinstance(value, str)
-            else json.dumps(value, ensure_ascii=False, indent=2)
-        )
+        from ..presentation import describe
+
+        if not isinstance(value, str):
+            self.details = json.dumps(
+                services.visible(self.p, value), ensure_ascii=False, indent=2
+            )[:65536]
+        text = value if isinstance(value, str) else describe(value)
         self.log = services.visible(
             self.p, (self.log + ("" if append else "\n") + text)[-65536:]
         )
@@ -93,6 +102,31 @@ class Operator:
             self.window.title("R.A.Y.A • Konuşma ve işlem sonuçları")
             self.box = tk.Text(self.window, wrap="word", width=80, height=22)
             self.box.pack(fill="both", expand=True)
+
+            def details():
+                raw = tk.Toplevel(self.window)
+                raw.title("Teknik ayrıntılar")
+                area = tk.Text(raw, wrap="word")
+                area.pack(fill="both", expand=True)
+                area.insert("1.0", self.details)
+                area.configure(state="disabled")
+
+            ttk.Button(self.window, text="Teknik ayrıntılar", command=details).pack()
+
+            def mute():
+                if self.muted.is_set():
+                    self.muted.clear()
+                    self.mute_button.configure(text="Canlı mikrofonu sustur")
+                else:
+                    self.muted.set()
+                    self.mute_button.configure(text="Mikrofonu aç")
+
+            self.mute_button = ttk.Button(
+                self.window, text="Canlı mikrofonu sustur", command=mute
+            )
+            self.mute_button.pack()
+            self.progress = ttk.Label(self.window, text="")
+            self.progress.pack()
             ttk.Button(
                 self.window, text="İsteği iptal et", command=self.cancel_active
             ).pack()
@@ -106,6 +140,12 @@ class Operator:
         self.a.toast(str(services.visible(self.p, str(exc))))
 
     def submit(self, text):
+        if self.active and text.strip().casefold() in (
+            "son çıktıyı masaüstüne kaydet",
+            "save last output to my desktop",
+        ):
+            self.error("Etkin işlem tamamlandığında ilgili çıktıyı seçin.")
+            return
         try:
             with self.p.transaction():
                 result = services.command(self.p, text)
@@ -125,7 +165,7 @@ class Operator:
                     if r["id"] != self.existing_request:
                         self.owned.add(r["id"])
 
-    def inspect(self, ident):
+    def inspect(self, ident, parent_session=None):
         req = self.p.get("requests", ident)
         if not req:
             return
@@ -136,10 +176,67 @@ class Operator:
         dlg.title("İstek incelemesi")
         view = tk.Text(dlg, width=86, height=24, wrap="word")
         view.pack(fill="both", expand=True)
-        view.insert("1.0", json.dumps(req, ensure_ascii=False, indent=2))
+        from ..presentation import describe
+
+        # Keep the exact reviewed payload and digest available in both views.
+        view.insert(
+            "1.0",
+            describe(
+                {
+                    k: req[k]
+                    for k in (
+                        "operation",
+                        "destination",
+                        "permissions",
+                        "request_id",
+                        "digest",
+                    )
+                }
+            )
+            + "\n\n"
+            + json.dumps(req["content"], ensure_ascii=False, indent=2),
+        )
+
+        def raw():
+            view.configure(state="normal")
+            view.delete("1.0", "end")
+            view.insert("1.0", json.dumps(req, ensure_ascii=False, indent=2))
+            view.configure(state="disabled")
+
+        ttk.Button(dlg, text="Teknik ayrıntılar", command=raw).pack()
         view.configure(state="disabled")
 
         def choose(allow):
+            if parent_session is not None:
+                from ..live_session import LOCAL_TASKS
+
+                parent = self.p.get("requests", parent_session, {})
+                if (
+                    self.active != parent_session
+                    or parent.get("state") != "in_progress"
+                    or parent.get("destination") != "gemini-live"
+                    or self.nested is not None
+                    or req["operation"] != "studio"
+                    or req["destination"] not in LOCAL_TASKS.values()
+                ):
+                    return self.a.toast(
+                        "Canlı oturum etkin değil veya başka bir inceleme sürüyor."
+                    )
+                dlg.destroy()
+                self.nested = threading.Thread(
+                    target=review_local,
+                    args=(
+                        self.p.directory,
+                        ident,
+                        req["digest"],
+                        allow,
+                        self.output,
+                        self.stopping,
+                    ),
+                    name="reactor-live-local",
+                )
+                self.nested.start()
+                return
             if self.thread or self.proc:
                 return self.a.toast("Önce çalışan işlemi tamamlayın.")
             dlg.destroy()
@@ -172,6 +269,7 @@ class Operator:
                     allow,
                     self.output,
                     self.stopping,
+                    self.muted,
                 ),
                 name="reactor-approval",
             )
@@ -257,7 +355,22 @@ class Operator:
                 kind, value = self.output.get_nowait()
             except queue.Empty:
                 break
-            if kind == "navigate":
+            if kind == "local-review":
+                parent, receipt = value
+                self.owned.add(receipt)
+                if self.active == parent:
+                    self.inspect(receipt, parent_session=parent)
+            elif kind == "local-result":
+                receipt, outcome = value
+                self.show(outcome)
+                self.owned.discard(receipt)
+                from ..presentation import preview
+
+                try:
+                    preview(self.a, self.p.get("requests", receipt, {}))
+                except (ValueError, OSError) as exc:
+                    self.error(exc)
+            elif kind == "navigate":
                 from .raya_hud import NAV
 
                 names = [row[0] for row in NAV]
@@ -299,7 +412,16 @@ class Operator:
                 label.image = ImageTk.PhotoImage(value, master=panel)
                 label.configure(image=label.image)
             elif kind == "delta":
-                self.show(value, True)
+                import re
+
+                match = re.fullmatch(r"(\d+) / (\d+) s\s*", str(value))
+                if match and self.window and self.window.winfo_exists():
+                    progress, total = map(int, match.groups())
+                    self.progress.configure(
+                        text=f"Üretim · {progress}/{total} s · %{round(progress * 100 / max(1, total))}"
+                    )
+                else:
+                    self.show(value, True)
             elif kind == "error":
                 self.error(value)
             else:
@@ -309,6 +431,13 @@ class Operator:
                     self.done(value)
                 else:
                     self.show(value)
+                    if self.active:
+                        from ..presentation import preview
+
+                        try:
+                            preview(self.a, self.p.get("requests", self.active, {}))
+                        except (OSError, ValueError) as exc:
+                            self.error(exc)
                     if (
                         self.active
                         and isinstance(value, dict)
@@ -336,12 +465,18 @@ class Operator:
                                             "file-copy",
                                             destination,
                                             value["result"]["file"],
+                                            source_sha256=value["result"].get("sha256"),
                                         )
                                     self.track(transfer)
                                     self.inspect(transfer["id"])
                                 except (ValueError, OSError) as exc:
                                     self.error(exc)
-        if self.thread and (self.thread.is_alive() or not self.output.empty()):
+        if self.nested and not self.nested.is_alive():
+            self.nested.join()
+            self.nested = None
+        if self.nested or (
+            self.thread and (self.thread.is_alive() or not self.output.empty())
+        ):
             self.schedule()
         else:
             if (
@@ -458,15 +593,42 @@ class Operator:
                     engine.cancel(self.p, self.active)
         if self.thread:
             self.thread.join()
+        if self.nested:
+            self.nested.join()
         while not self.output.empty():
             kind, value = self.output.get_nowait()
             if kind == "result":
                 self.track(value)
+            elif kind == "local-review":
+                self.owned.add(value[1])
         with self.p.transaction():
             for i in self.owned:
                 r = self.p.get("requests", i)
                 if r and r["state"] == "pending":
                     services.cancel(self.p, i)
+
+
+def review_local(directory, ident, fingerprint, allow, out, stop):
+    """The separately approved host operation has its own connection and no Tk objects."""
+    p = Profile(directory)
+    try:
+        with p.transaction():
+            r = services.review(
+                p, ident, fingerprint, allow and not stop.is_set(), None, stop=stop
+            )
+        outcome = services.visible(
+            p, {k: r[k] for k in ("state", "result", "error") if k in r}
+        )
+    except Exception as exc:
+        outcome = {"error": services.visible(p, str(exc))}
+    finally:
+        p.db.close()
+    while not stop.is_set():
+        try:
+            out.put(("local-result", (ident, outcome)), timeout=0.1)
+            break
+        except queue.Full:
+            continue
 
 
 def collect(proc, params, out):

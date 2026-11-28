@@ -37,10 +37,41 @@ def filename(name):
     return name
 
 
+def pick_directory(p, path):
+    path = Path(path)
+    require(
+        path.is_absolute()
+        and path == path.resolve(strict=True)
+        and path.is_dir()
+        and path != Path(path.anchor)
+        and not any(part.startswith(".") for part in path.parts)
+        and not path.is_relative_to(p.directory)
+        and not path.is_relative_to(Path(__file__).resolve().parent.parent),
+        "Choose a user document directory outside protected locations",
+    )
+    require(
+        len(p.all("picked_directories")) < 64 or p.get("picked_directories", str(path)),
+        "Folder grant limit",
+    )
+    key = "selected:" + str(path)
+    st = path.stat()
+    p.put("picked_directories", str(path), [st.st_dev, st.st_ino])
+    return key
+
+
 def directory(p, location):
     if location in ("imports", "exports"):
         path = child(p.directory, location, directory=True)
         path.mkdir(mode=0o700, exist_ok=True)
+    elif isinstance(location, str) and location.startswith("selected:"):
+        path = Path(location[9:])
+        record = p.get("picked_directories", str(path))
+        require(
+            record and path.is_absolute() and path.is_dir(),
+            "Choose destination using the file picker",
+        )
+        st = path.stat()
+        require(record == [st.st_dev, st.st_ino], "Selected folder changed")
     else:
         require(location in LOCATIONS, "Select Desktop, Documents or Downloads")
         path = Path.home() / LOCATIONS[location]
@@ -108,10 +139,16 @@ def validate_args(op, a):
     require(
         {"location", "source", "name", "version"}
         <= set(a)
-        <= {"location", "source", "name", "version", "replace_sha256"}
-        and a["location"] in LOCATIONS,
+        <= {"location", "source", "name", "version", "replace_sha256", "source_sha256"}
+        and isinstance(a["location"], str)
+        and (a["location"] in LOCATIONS or a["location"].startswith("selected:")),
         "Invalid transfer",
     )
+    if "source_sha256" in a:
+        require(
+            op == "file-copy" and re.fullmatch("[0-9a-f]{64}", a["source_sha256"]),
+            "Reviewed source digest required",
+        )
     if "replace_sha256" in a:
         require(
             op == "file-copy" and re.fullmatch(r"[a-f0-9]{64}", a["replace_sha256"]),
@@ -131,9 +168,10 @@ def validate_args(op, a):
     )
 
 
-def proposal(p, op, location, name, target=None, replace=False):
+def proposal(p, op, location, name, target=None, replace=False, source_sha256=None):
     from .studio import plan
 
+    directory(p, location)
     src = directory(p, location if op == "file-import" else "exports") / filename(name)
     args = dict(
         location=location,
@@ -141,6 +179,8 @@ def proposal(p, op, location, name, target=None, replace=False):
         name=filename(target or name),
         version=stamp(src),
     )
+    if source_sha256:
+        args["source_sha256"] = source_sha256
     if replace:
         require(op == "file-copy", "Imports never overwrite")
         path = directory(p, location) / args["name"]
@@ -230,6 +270,8 @@ def recent(p, query=""):
                     location=root,
                     name=item.name,
                     bytes=identity[2],
+                    type=item.suffix.lower()[1:],
+                    path=str(item),
                     modified_ns=identity[3],
                 )
             )
@@ -271,5 +313,6 @@ def import_text(p, name, expected):
 
 def imported_digest(p, name):
     path = directory(p, "imports") / filename(name)
-    require(stamp(path)[2] <= 65536, "Select a small text attachment")
+    limit = 4 * 1024**2 if path.suffix.lower() in (".png", ".jpg", ".jpeg") else 65536
+    require(stamp(path)[2] <= limit, "Select a bounded image or small text attachment")
     return hashlib.sha256(path.read_bytes()).hexdigest()

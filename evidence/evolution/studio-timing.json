@@ -1,0 +1,10 @@
+{
+  "idle_page": "İş Akışı",
+  "idle_cpu_percent": 2.5,
+  "idle_seconds": 2.02,
+  "idle_rss_mib": 65.05,
+  "evolution-health_open_ms": 38.27,
+  "project-save_open_ms": 29.14,
+  "schedule_open_ms": 23.54,
+  "chart-export_open_ms": 26.1
+}

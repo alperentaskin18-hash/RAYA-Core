@@ -1,0 +1,24 @@
+{
+  "before": {
+    "engine": true,
+    "system_languages": [],
+    "profile_data_verified": false,
+    "tur_available": false,
+    "next_action": "install-ocr-tur"
+  },
+  "error": "OCR dili eksik: tur. Türkçe OCR kurulumu işlemini inceleyin.",
+  "denied": "denied",
+  "after": {
+    "engine": true,
+    "system_languages": [],
+    "profile_data_verified": true,
+    "tur_available": true,
+    "next_action": null
+  },
+  "verified": {
+    "verified_printed_sample": "Bugün küçük çocuk ışığı gördü.",
+    "installed": "tur",
+    "sha256": "7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7",
+    "bytes": 4550554
+  }
+}

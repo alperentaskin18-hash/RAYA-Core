@@ -8,6 +8,41 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+EVOLUTION.md
+evidence/evolution/regression.json
+evidence/evolution/workflows.json
+evidence/evolution/live-dependencies.json
+evidence/evolution/live-fixture.json
+evidence/evolution/staging.json
+tools/evolution_live_fixture.py
+evidence/evolution/chart-export.png
+evidence/evolution/evolution-health.png
+evidence/evolution/metrics.json
+evidence/evolution/ocr.json
+evidence/evolution/project-save.png
+evidence/evolution/schedule.png
+evidence/evolution/source.json
+evidence/evolution/speech.json
+evidence/evolution/spoken.json
+evidence/evolution/studio-timing.json
+raya/methods.py
+raya/worker_health.py
+tools/evolution_acceptance.py
+evidence/evolution/films.json
+evidence/evolution/ilk-isik.mp4
+evidence/evolution/kiyi-isareti.mp4
+evidence/evolution/sis-gecidi.mp4
+raya/calendar_rules.py
+raya/charts.py
+raya/evolution_support.py
+raya/intelligence.py
+raya/presentation.py
+raya/story_language.py
+raya/engineering.py
+raya/evolution.py
+raya/live_session.py
+raya/signal_audio.py
+tests/test_evolution.py
 evidence/ultimate/4k-cues.json
 evidence/ultimate/regression.json
 ULTIMATE.md

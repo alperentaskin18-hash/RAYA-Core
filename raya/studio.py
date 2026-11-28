@@ -10,7 +10,78 @@ from .core import digest, identifier, propose, require, text_field
 from .dependencies import TURKISH
 
 
+CHART_EXAMPLE = dict(
+    name="grafik",
+    kind="bar",
+    title="Ölçümler",
+    x="Örnek",
+    y="Değer",
+    labels=["A", "B", "C"],
+    values=[7, 12, 3],
+    format="png",
+)
+
 CATALOG = {
+    **{
+        op: ("methods", ["profile.correction"], args)
+        for op, args in (
+            (
+                "correction-save",
+                {"name": "language", "revision": 0, "text": "Türkçe yanıt ver"},
+            ),
+            ("correction-undo", {"name": "language", "revision": 1}),
+            ("correction-delete", {"name": "language", "revision": 1}),
+        )
+    },
+    "evolution-capabilities": ("evolution", ["profile.inspect"], {}),
+    "worker-recover": ("worker_health", ["worker.recover"], {"request": "id"}),
+    "gemini-live-catalog": ("intelligence", ["network.catalog"], {"route": "gemini"}),
+    "omni-account-check": ("intelligence", ["network.quota"], {"route": "omni"}),
+    "official-doc": (
+        "evolution_support",
+        ["network.official-document", "profile.reference"],
+        {"topic": "tesseract"},
+    ),
+    "update-stage": (
+        "evolution_support",
+        ["git.read", "profile.stage"],
+        {"base": "", "commit": ""},
+    ),
+    "update-rollback": ("evolution_support", ["profile.stage"], {}),
+    "chart-export": ("charts", ["profile.export"], CHART_EXAMPLE),
+    "backup-create-export": (
+        "maintenance",
+        ["profile.backup", "profile.export"],
+        {"name": "snapshot"},
+    ),
+    "ocr-check": ("document_ocr", ["local.ocr"], {}),
+    **{
+        op: ("evolution", perms, example)
+        for op, perms, example in [
+            ("evolution-health", ["profile.inspect"], {}),
+            (
+                "evolution-config",
+                ["autonomy.configure"],
+                {"level": 1, "repair_catalog": False},
+            ),
+            ("evolution-repair", ["profile.cache"], {}),
+            ("evolution-undo", ["profile.cache"], {}),
+            ("evolution-skill", ["method.activate"], {"name": "health"}),
+            ("evolution-use", ["profile.read"], {"name": "health"}),
+            ("evolution-delete", ["method.delete"], {"name": "health"}),
+            ("engineering-impact", ["source.read"], {"target": "voice"}),
+            (
+                "engineering-repair",
+                ["git.worktree", "restricted.test"],
+                {"target": "task-id"},
+            ),
+        ]
+    },
+    "gemini-live": (
+        "live_session",
+        ["external.audio.gemini", "audio.input", "audio.output"],
+        {"route": "gemini", "seconds": 30, "voice": "Aoede", "binding": ""},
+    ),
     "install-ffmpeg": ("portable", ["network.download", "profile.install"], {}),
     "result-export": (
         "documents",
@@ -429,6 +500,13 @@ def epoch(p):
 
 def plan(p, op, a):
     validate(op, a)
+    if op == "gemini-live" and "conversation" in a:
+        from .live_session import shared_context
+
+        require(
+            a["conversation"] == shared_context(p),
+            "Review active conversation excerpts",
+        )
     if op in ("memory-save", "experience-save"):
         from .reactor.services import protected
 
@@ -469,7 +547,16 @@ def execute(p, req, emit, stop):
     op, a = req["destination"], req["content"]
     module = validate(op, a)
 
+    from .worker_health import lease
+    import time
+
+    heartbeat = None
+
     def check():
+        nonlocal heartbeat
+        if heartbeat and time.time() - heartbeat["beat"] >= 5:
+            heartbeat["beat"] = time.time()
+            p.put("worker_leases", req["request_id"], heartbeat)
         if (
             (stop and stop.is_set())
             or digest(epoch(p)) != req["baseline"]
@@ -497,12 +584,16 @@ def execute(p, req, emit, stop):
             p.put("workspaces", name, a)
             p.put("workspace_revision", name, req["request_id"])
         return {"workspace": a["name"]}
+    heartbeat = lease(p, req)
+    p.put("worker_leases", req["request_id"], heartbeat)
     try:
         return module.perform(p, op, a, check, emit)
     except (Cancelled, ValueError, OSError, ImportError, RuntimeError):
         raise
     except Exception as exc:
         raise ValueError(f"{op}: {type(exc).__name__}: {str(exc)[:250]}") from exc
+    finally:
+        p.drop("worker_leases", req["request_id"])
 
 
 def command(p, cmd, a):

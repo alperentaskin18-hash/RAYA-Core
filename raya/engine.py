@@ -20,7 +20,7 @@ DEFAULT = {
     "budget": 65536,
     "retries": 0,
 }
-FEATURES = {"stream", "structured", "tools"}
+FEATURES = {"stream", "structured", "tools", "vision"}
 
 
 def integer(value, low, high, field):
@@ -267,6 +267,7 @@ def prepare(profile, args):
             "max_output_tokens",
             "budget",
             "task_kind",
+            "image",
         },
         "unknown generation option",
     )
@@ -315,6 +316,26 @@ def prepare(profile, args):
         budget=budget,
         retries=cfg["retries"],
     )
+    if "image" in args:
+        from . import files
+
+        require(cloud.strict(profile), "Image disclosure requires strict admission")
+        ref = args["image"]
+        require(
+            isinstance(ref, dict)
+            and set(ref) == {"file", "sha256"}
+            and files.imported_digest(profile, ref["file"]) == ref["sha256"]
+            and ref["file"].lower().endswith((".png", ".jpeg", ".jpg")),
+            "Review exact imported image",
+        )
+        require(
+            not args.get("fallback")
+            and args.get("route") in cfg["routes"]
+            and cfg["routes"][args["route"]]["provider"] in ("openai", "gemini"),
+            "Select one image-capable route",
+        )
+        required.add("vision")
+        content["image"] = dict(ref)
     if cloud.strict(profile):
         content["zero_cost"] = True
     task_kind = args.get("task_kind", "general")
@@ -346,7 +367,12 @@ def prepare(profile, args):
             profile, name, route, content
         ):
             return None
-        reservation = limit + len(encode(wire.payload(route, content)).encode()) + 32
+        reservation = (
+            limit
+            + len(encode(wire.payload(route, content)).encode())
+            + 32
+            + (4096 if "image" in content else 0)
+        )
         if content.get("zero_cost") and not cloud.capacity(profile, route, reservation):
             return None
         if content.get("zero_cost"):
@@ -595,9 +621,15 @@ def exchange(profile, token, route, content, reply):
             not interrupted.is_set() and not profile.get("ai_cancel", token),
             "provider interrupted",
         )
-        conn.request(
-            "POST", path, encode(wire.payload(route, content)).encode(), headers
-        )
+        body = wire.payload(route, content)
+        if "image" in content:
+            from .intelligence import image_content
+
+            body["messages"][0]["content"] = [
+                {"type": "text", "text": content["prompt"]},
+                image_content(profile, content["image"]),
+            ]
+        conn.request("POST", path, encode(body).encode(), headers)
         with conn.getresponse() as response:
             cloud.observe(profile, route, response)
             if response.status != 200:
@@ -794,6 +826,8 @@ def execute(profile, token, content, approved_settings, emit=None):
                             + 0.25 * record["latency_ms"]
                         ),
                         "samples": previous.get("samples", 0) + 1,
+                        "tested_inference": record["state"] == "completed"
+                        or previous.get("tested_inference", False),
                         "failures": previous.get("failures", 0)
                         + int(record["state"] == "failed"),
                     },

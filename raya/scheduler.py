@@ -13,12 +13,22 @@ def validate_args(op, a):
         require(a.keys() == {"name"}, "rule name required")
     else:
         require(
-            a.keys() == {"name", "message", "kind", "at", "interval", "threshold"},
+            set(a) - {"weekly"}
+            == {"name", "message", "kind", "at", "interval", "threshold"}
+            and (
+                "weekly" not in a
+                or (
+                    a["weekly"] is True
+                    and a["kind"] == "reminder"
+                    and a["interval"] == 0
+                )
+            ),
             "invalid rule fields",
         )
         text_field(a["message"], "notification", 160)
         require(
-            a["kind"] in ("reminder", "deadline", "ram", "task-verified"),
+            a["kind"]
+            in ("reminder", "deadline", "ram", "task-verified", "backup-review"),
             "invalid trigger",
         )
         require(
@@ -30,6 +40,11 @@ def validate_args(op, a):
             and (a["interval"] == 0 or 10 <= a["interval"] <= 31_536_000),
             "invalid recurrence",
         )
+        if a["kind"] == "backup-review":
+            require(
+                a["interval"] >= 86400 and a["name"] == "backup-review",
+                "Only one daily or slower backup review is supported",
+            )
         require(
             type(a["threshold"]) is int and 1 <= a["threshold"] <= 100,
             "invalid resource threshold",
@@ -92,6 +107,18 @@ def tick(p, now=None, ram=None):
                 if not increased:
                     p.put("schedules", key, rule)
                     continue
+            elif rule.get("weekly"):
+                from datetime import datetime, timedelta
+
+                old = datetime.fromtimestamp(rule["at"])
+                next_date = old + timedelta(
+                    weeks=max(
+                        1, (datetime.fromtimestamp(now).date() - old.date()).days // 7
+                    )
+                )
+                if next_date.timestamp() <= now:
+                    next_date += timedelta(weeks=1)
+                rule["at"] = int(next_date.timestamp())
             elif rule["interval"]:
                 step = rule["interval"]
                 rule["at"] += ((now - rule["at"]) // step + 1) * step
@@ -109,6 +136,20 @@ def tick(p, now=None, ram=None):
                 read=False,
                 quiet=muted,
             )
+            if rule["kind"] == "backup-review":
+                from . import studio
+
+                pending = p.get("requests", rule.get("last_request", ""), {})
+                if pending.get("state") not in ("pending", "in_progress"):
+                    proposal = studio.plan(
+                        p,
+                        "backup-create-export",
+                        {"name": "snapshot-" + uuid4().hex[:12]},
+                    )
+                    rule["last_request"] = proposal["id"]
+                msg["message"] = (
+                    "Yedekleme için onay bekleniyor · " + rule["last_request"]
+                )
             p.put("notifications", uuid4().hex, msg)
             delivered.append(msg)
             p.put("schedules", key, rule)
@@ -131,8 +172,28 @@ class Scheduler:
         p = Profile(directory)
         try:
             p.db.execute("PRAGMA busy_timeout=100")
+            next_health = time.monotonic() + 4
             while not self.stop.wait(1):
                 try:
+                    if time.monotonic() >= next_health:
+                        from .evolution import tick as health_tick
+
+                        next_health = time.monotonic() + 60
+                        try:
+                            next_health = time.monotonic() + health_tick(p)
+                        except (ValueError, OSError) as exc:
+                            from .evolution import record_error
+
+                            with p.transaction():
+                                record_error(
+                                    p,
+                                    {
+                                        "operation": "studio",
+                                        "destination": "evolution-health",
+                                        "request_id": "hud-health-tick",
+                                    },
+                                    exc,
+                                )
                     for msg in tick(p):
                         if not msg.get("quiet") and not self.messages.full():
                             self.messages.put_nowait(msg["message"])

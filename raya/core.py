@@ -389,6 +389,9 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
             request["state"] = "cancelled"
         except (ImportError, OSError, RuntimeError, ValueError) as exc:
             request.update(state="failed", error=str(exc))
+            from .evolution import record_error
+
+            record_error(profile, request, exc)
     if request["operation"] == "studio" and request["state"] in (
         "completed",
         "failed",
@@ -404,5 +407,17 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
             "name": request["content"]["name"],
             "digest": digest(request["content"]),
         }
+    if request["operation"] == "studio" and request["state"] == "completed":
+        result = request.get("result")
+        if (
+            isinstance(result, dict)
+            and isinstance(result.get("file"), str)
+            and isinstance(result.get("sha256"), str)
+        ):
+            profile.put(
+                "artifact_context",
+                "completed",
+                {"receipt": token, "file": result["file"], "sha256": result["sha256"]},
+            )
     profile.put("requests", token, request)
     return {"id": token, **request}

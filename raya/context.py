@@ -9,6 +9,7 @@ from .core import identifier, require, text_field
 from .reactor.services import protected
 
 ROLES = (
+    "architect", "diagnostic-engineer", "test-engineer", "performance-engineer", "release-reviewer",
     "planner",
     "researcher",
     "developer",
@@ -20,7 +21,7 @@ ROLES = (
     "qa",
     "coordinator",
 )
-CATEGORIES = ("preference", "project", "task", "fact", "summary", "correction")
+CATEGORIES = ("preference", "project", "task", "fact", "summary", "correction", "objective", "decision", "progress", "defect", "improvement", "rejected", "artifact")
 
 
 def validate_args(op, a):

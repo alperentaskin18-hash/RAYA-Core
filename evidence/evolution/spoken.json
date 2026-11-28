@@ -1,0 +1,31 @@
+{
+  "speech_source": "local eSpeak NG synthesized English PCM",
+  "asr": "PocketSphinx finite command grammar",
+  "review": "Separate receipt and digest. Only exact transcription approved.",
+  "trials": [
+    {
+      "reference": "create a chart using seven twelve and three",
+      "transcript": "create a chart using ten one and three",
+      "operation": "workspace",
+      "result": "denied"
+    },
+    {
+      "reference": "check your system for errors",
+      "transcript": "check your system for",
+      "operation": null,
+      "result": "unrecognized"
+    },
+    {
+      "reference": "system health",
+      "transcript": "system",
+      "operation": null,
+      "result": "unrecognized"
+    },
+    {
+      "reference": "create a chart using one two and three",
+      "transcript": "create a chart using one two and three",
+      "operation": "workspace",
+      "result": "completed"
+    }
+  ]
+}

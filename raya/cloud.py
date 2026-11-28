@@ -513,14 +513,36 @@ def pool_view(p, pool, now):
     return result
 
 
-def reserve(p, alias, route, content, amount, attempt):
+def reserve(p, alias, route, content, amount, attempt, *, live=False):
     # Caller has already durably consumed the approval. Serialize quota admission
     # separately so competing processes see the hold before either sends bytes.
     with p.transaction():
-        require(
-            eligible(p, alias, route, content),
-            "zero-cost eligibility expired or unavailable",
-        )
+        if live:
+            from .engine import config
+
+            settings = config(p)
+            require(
+                strict(p)
+                and not settings["offline"]
+                and settings["routes"].get(alias) == route,
+                "Live route permission changed",
+            )
+            observed = p.get("gemini_live_models", alias, {})
+            require(
+                route["provider"] == "gemini"
+                and not p.get("cloud_quarantine", binding(route))
+                and observed.get("binding") == binding(route)
+                and observed.get("credential") == credential_stamp(p, route)
+                and 0 <= time.time() - observed.get("time", 0) <= FRESH
+                and route["model"].removeprefix("models/")
+                in observed.get("models", []),
+                "Fresh native Live capability evidence required",
+            )
+        else:
+            require(
+                eligible(p, alias, route, content),
+                "zero-cost eligibility expired or unavailable",
+            )
         if route["provider"] == "gemini":
             require(
                 (google_unbilled(p, route) or {}).get("unbilled") is True,

@@ -132,3 +132,23 @@ def propose(p, name, key):
     team["spent"] += reserve
     p.put("teams", name, team)
     return request
+
+
+def engineering_plan(name, brief, budget):
+    roles = [
+        ("design", "architect", []),
+        ("diagnosis", "diagnostic-engineer", ["design"]),
+        ("develop", "developer", ["diagnosis"]),
+        ("tests", "test-engineer", ["develop"]),
+        ("security", "security-reviewer", ["develop"]),
+        ("performance", "performance-engineer", ["develop"]),
+        ("release", "release-reviewer", ["tests", "security", "performance"]),
+    ]
+    result = dict(
+        name=name,
+        brief=brief,
+        budget=budget,
+        nodes=[dict(id=k, role=r, needs=d) for k, r, d in roles],
+    )
+    validate_args("team-create", result)
+    return result

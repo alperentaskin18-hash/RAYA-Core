@@ -1,0 +1,20 @@
+{
+  "review": {
+    "state": "pending",
+    "rationale": "Known inclusive clamp bound; restricted input/output oracle",
+    "diff": "--- development_targets/percent.py\n+++ development_targets/percent.py\n@@ -1,2 +1,2 @@\n def solve(percent):\n-    return max(0, min(99, percent))\n+    return max(0, min(100, percent))\n",
+    "metrics": {
+      "passed_cases": 8,
+      "cpu_ns": 0,
+      "baseline_failed_inputs": [
+        100,
+        101,
+        1000
+      ]
+    }
+  },
+  "failed_candidate": "rejected",
+  "failed_worktree_removed": true,
+  "stable_source_sha256": "2a49db2a181d0d6a46f9b3deb8cecc0dbc7b9309734a24fb772bf2609eed785c",
+  "stable_status": "clean"
+}

@@ -84,6 +84,7 @@ def open_settings(root, profile, *, initial=None, adding=False, changed=None):
                 "stream": "Akış",
                 "structured": "Yapılandırılmış",
                 "tools": "Araçlar",
+                "vision": "Görsel analiz",
             }[name],
             variable=var,
         ).pack(side="left")

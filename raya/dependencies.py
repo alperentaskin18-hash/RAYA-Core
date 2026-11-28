@@ -193,8 +193,23 @@ def perform(p, op, a, check, emit):
                 "Model integrity mismatch",
             )
             check()
+            installed_stat = path.stat()
             os.link(path, target)
+            path.unlink()
+            from .document_ocr import verify_turkish
+
+            try:
+                sample = verify_turkish(p, check)
+            except BaseException:
+                if os.path.samestat(installed_stat, target.lstat()):
+                    target.unlink()
+                raise
         finally:
             tmp.close()
             path.unlink(missing_ok=True)
-    return {"installed": "tur", "sha256": h.hexdigest(), "bytes": total}
+    return {
+        "verified_printed_sample": sample,
+        "installed": "tur",
+        "sha256": h.hexdigest(),
+        "bytes": total,
+    }
