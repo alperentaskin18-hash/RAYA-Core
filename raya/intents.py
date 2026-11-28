@@ -10,6 +10,43 @@ from .core import require
 def interpret(p, text, now=None):
     raw = text.strip()
     lower = raw.lower().replace("i\u0307", "i")
+    if lower.startswith(("tanıyı sor:", "ask diagnosis:")):
+        from . import cloud, engine
+        import json
+
+        route, sep, key = raw.partition(":")[2].partition("|")
+        route, key = route.strip(), key.strip()
+        require(
+            sep and cloud.strict(p) and route in engine.config(p)["routes"],
+            "Doğrulanmış rota | hata kimliği gerekli",
+        )
+        row = p.get("faults", key)
+        require(row, "Hata kaydı bulunamadı")
+        public = {
+            k: row[k]
+            for k in (
+                "component",
+                "exception",
+                "category",
+                "platform",
+                "count",
+                "certainty",
+            )
+        }
+        return engine.prepare(
+            p,
+            dict(
+                route=route,
+                prompt=json.dumps(
+                    dict(
+                        question="Explain likely causes and independent verification; advice only.",
+                        observation=public,
+                    ),
+                    ensure_ascii=False,
+                ),
+                task_kind="reasoning",
+            ),
+        )
     if lower in ("neler yapabilirsin", "what can you do?"):
         return studio.plan(p, "evolution-capabilities", {})
     if lower in (

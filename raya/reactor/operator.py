@@ -208,6 +208,8 @@ class Operator:
 
         def choose(allow):
             if parent_session is not None:
+                from ..live_session import LOCAL_TASKS
+
                 parent = self.p.get("requests", parent_session, {})
                 if (
                     self.active != parent_session
@@ -215,8 +217,7 @@ class Operator:
                     or parent.get("destination") != "gemini-live"
                     or self.nested is not None
                     or req["operation"] != "studio"
-                    or req["destination"]
-                    not in ("chart-export", "ocr-check", "evolution-health")
+                    or req["destination"] not in LOCAL_TASKS.values()
                 ):
                     return self.a.toast(
                         "Canlı oturum etkin değil veya başka bir inceleme sürüyor."

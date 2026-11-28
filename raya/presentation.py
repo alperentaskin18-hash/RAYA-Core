@@ -176,6 +176,8 @@ def center(app, body):
         ("Kaydedilen hatalar", len(data["faults"])),
         ("İşçiler", data.get("workers", {})),
         ("Onarımlar", data["knowledge"]),
+        ("Kota ve bildirilen maliyet", data["budgets"]),
+        ("Kayıtlı sonuçlar", data["cumulative_outcomes"]),
         ("Geliştirme görevleri", data["engineering"]),
         ("Öğrenilen yöntemler", data["methods"]),
     ):

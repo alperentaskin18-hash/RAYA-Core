@@ -352,6 +352,18 @@ def tick(p):
 def report(p):
     from .worker_health import inspect
 
+    from . import engine, cloud
+
+    cfg = engine.config(p)
+    budget = dict(
+        strict=cloud.strict(p),
+        token_limit=cfg["budget"],
+        automatic_paid_fallback=False if cloud.strict(p) else None,
+    )
+    costs = p.db.execute(
+        "SELECT count(*), count(json_extract(value,'$.reported_cost_usd')), sum(json_extract(value,'$.reported_cost_usd')) FROM objects WHERE kind='cloud_reservations'"
+    ).fetchone()
+    budget.update(attempts=costs[0], reported=costs[1], reported_usd=costs[2])
     events = sorted(
         p.all("evolution_history").values(), key=lambda e: e["time"], reverse=True
     )
@@ -359,11 +371,12 @@ def report(p):
     for row in events:
         days[row["day"]] = days.get(row["day"], 0) + 1
     return dict(
+        budgets=budget,
         workers=inspect(p),
         autonomy=p.get("evolution", "config", POLICY),
         health=p.get("evolution", "health", {}),
         repair=REPAIR,
-        faults=list(p.all("faults").values()),
+        faults=[dict(id=k, **v) for k, v in p.all("faults").items()],
         recent=events[:15],
         retained_daily_counts=days,
         daily_outcomes=p.all("evolution_days"),

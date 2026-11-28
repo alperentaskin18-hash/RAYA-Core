@@ -10,7 +10,7 @@ PASS applies to the stated, reproducible scope. PARTIAL identifies a working pat
 |---|---|---|
 | 01 Health monitor | PARTIAL | Adaptive profile, process, storage, queue and route observations. Device availability needs a consented test. Render processes lack individual attribution. |
 | 02 Error intelligence | PARTIAL | Reviewed failures have bounded deduplicated component, class, observation, platform and receipt records. Some external process failures still surface only in the foreground. |
-| 03 Diagnosis | PARTIAL | Missing language data, tool discovery, cache mismatch and resource thresholds yield supporting observations. Generic source faults remain hypotheses. Cloud-assisted diagnosis awaits admission. |
+| 03 Diagnosis | PARTIAL | Missing language data, tool discovery, cache mismatch and resource thresholds yield supporting observations. Generic source faults remain hypotheses. A cloud diagnosis request discloses only selected sanitized fields through a named route. Actual provider-assisted diagnosis awaits admission. |
 | 04 Automatic repair | PASS | One explicitly authorized reversible derived-index repair. A registry entry supplies scope, precondition, risk, retry budget, effect, verification and undo. Emergency stop revokes the grant. |
 | 05 Dependency repair | PARTIAL | Pinned Turkish OCR remediation verified. A pinned Windows FFmpeg installer already exists. Missing models and device issues produce operator actions. No automatic driver replacement. |
 | 06 Worker recovery | PARTIAL | PID plus creation time distinguishes exited workers from recycled PIDs. Stale heartbeat alone triggers observation. Only exited, read-only operations can get bounded reviewed retry proposals. |
@@ -51,7 +51,7 @@ PASS applies to the stated, reproducible scope. PARTIAL identifies a working pat
 | 41 OmniRoute | PARTIAL | Account/upstream-specific issuance check, model discovery and strict rejection with unknown cost/fallback. Authenticated zero-cost inference is blocked. |
 | 42 Gemini/OpenAI | PARTIAL | Existing REST streaming, schema and restricted tools; explicit model choice and reviewed, bounded, metadata-stripped image disclosure. No authenticated inference in this run. |
 | 43 Gemini Live | PARTIAL | Official SDK native audio/interruptions/transcription, reviewed model and devices, bounded session and quota. Missing account and hardware prevented real speech verification. Reconnection or device changes require a fresh session review. |
-| 44 Voice to action | PARTIAL | Actual local English ASR and separately reviewed chart; Live tools can propose chart, OCR readiness or health and query the resulting receipt. Authenticated Turkish end-to-end remains blocked. |
+| 44 Voice to action | PARTIAL | Actual local English ASR and separately reviewed chart; Live tools can propose a chart, OCR readiness, health check, preference, storyboard or source impact review and query their receipts. Authenticated Turkish end-to-end remains blocked. |
 | 45 Unified conversation | PARTIAL | Text and local voice share task intents, approved memory, context and provider policy. Optional Live context discloses the reviewed excerpts of an active conversation and saves completed transcribed turns there. Real-model continuity and open-ended reasoning remain unverified. |
 
 ## Acceptance observations

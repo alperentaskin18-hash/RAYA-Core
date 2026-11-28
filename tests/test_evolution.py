@@ -463,3 +463,26 @@ class EvolutionTests(unittest.TestCase):
         )
         self.assertEqual(len(self.p.get("threads", "voice")), 6)
         self.assertEqual(self.p.get("threads", "another"), [])
+
+    def test_reviewed_spoken_preference_and_storyboard(self):
+        receipts = {}
+        for kind, value in [
+            ("remember", "Tercih ettiğim dil Türkçe"),
+            ("storyboard", "18 saniyelik teleskop filmi oluştur"),
+        ]:
+            r = live_session.local_tool(
+                self.p, receipts, "request_local_task", dict(kind=kind, text=value)
+            )
+            args = self.p.get("requests", r["request"])
+            self.assertEqual(args["state"], "pending")
+            with self.p.transaction():
+                out = decide(self.p, r["request"], args["digest"], True)
+            self.assertEqual(out["state"], "completed", out.get("error"))
+        with self.assertRaises(ValueError):
+            live_session.local_tool(
+                self.p,
+                receipts,
+                "request_local_task",
+                dict(kind="remember", text="x", approve=True),
+            )
+        self.assertTrue(self.p.all("memory"))

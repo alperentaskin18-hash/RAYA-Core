@@ -13,6 +13,14 @@ from .core import digest, identifier, require
 
 VOICES = ("Aoede", "Kore", "Puck", "Charon", "Fenrir")
 METHOD = "bidiGenerateContent"
+LOCAL_TASKS = {
+    "health": "evolution-health",
+    "ocr": "ocr-check",
+    "chart": "chart-export",
+    "remember": "memory-save",
+    "storyboard": "project-save",
+    "source-impact": "engineering-impact",
+}
 
 
 def binding(p, alias):
@@ -141,10 +149,20 @@ def local_tool(p, receipts, name, args):
         data = dict(state=r.get("state", "unknown"))
         if data["state"] == "completed":
             result = r.get("result", {})
+            if receipts[args["id"]] == "evolution-health":
+                data.update(
+                    diagnoses=len(result.get("diagnoses", [])),
+                    task_counts=result.get("tasks", {}),
+                )
+            if receipts[args["id"]] == "engineering-impact":
+                data.update(
+                    affected_files=len(result.get("dependents", [])),
+                    candidate_tests=len(result.get("tests", [])),
+                )
             data.update(
                 {
                     k: result[k]
-                    for k in ("file", "tur_available", "engine")
+                    for k in ("file", "tur_available", "engine", "saved", "project")
                     if k in result
                 }
             )
@@ -152,16 +170,40 @@ def local_tool(p, receipts, name, args):
     require(
         name == "request_local_task"
         and len(receipts) < 4
-        and set(args) <= {"kind", "values"},
+        and isinstance(args, dict)
+        and set(args) <= {"kind", "values", "text"},
         "Unsupported or exhausted tool",
     )
-    op = {
-        "health": "evolution-health",
-        "ocr": "ocr-check",
-        "chart": "chart-export",
-    }.get(args.get("kind"))
-    require(op, "Unsupported tool")
+    kind = args.get("kind")
+    require(isinstance(kind, str) and kind in LOCAL_TASKS, "Unsupported tool")
+    op = LOCAL_TASKS[kind]
+    fields = {
+        "chart": {"values"},
+        "remember": {"text"},
+        "storyboard": {"text"},
+        "source-impact": {"text"},
+    }.get(kind, set())
+    require(set(args) == {"kind"} | fields, "Invalid tool arguments")
     a = {}
+    if "text" in fields:
+        require(
+            isinstance(args["text"], str) and 0 < len(args["text"]) <= 512,
+            "Bounded text required",
+        )
+    if kind == "remember":
+        a = dict(
+            name="voice-" + uuid4().hex[:10],
+            text=args["text"],
+            category="preference",
+            days=0,
+        )
+    elif kind == "storyboard":
+        from .film import parse
+
+        a = parse(args["text"])
+        require(a and "scenes" in a, "Use a supported film prompt")
+    elif kind == "source-impact":
+        a = dict(target=args["text"])
     if op == "chart-export":
         vals = args.get("values")
         require(isinstance(vals, list) and 1 <= len(vals) <= 32, "Invalid dataset")
@@ -282,8 +324,9 @@ def perform(p, op, a, check, emit):
                                 "properties": {
                                     "kind": {
                                         "type": "STRING",
-                                        "enum": ["health", "ocr", "chart"],
+                                        "enum": list(LOCAL_TASKS),
                                     },
+                                    "text": {"type": "STRING"},
                                     "values": {
                                         "type": "ARRAY",
                                         "items": {"type": "NUMBER"},
