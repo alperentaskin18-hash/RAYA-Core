@@ -44,3 +44,8 @@ class Studio(unittest.TestCase):
         with self.p.transaction():studio.cancel(self.p,r["id"])
         with self.assertRaises(ValueError):self.accept(r)
         with self.assertRaises(ValueError):self.proposal("camera",dict(spec,analysis=["upload"]))
+
+    def test_gesture_mapping(self):
+        cfg=studio.CATALOG["gesture"][2]
+        self.proposal("gesture",cfg)
+        with self.assertRaises(ValueError):self.proposal("gesture",dict(cfg,mapping={"point":"click"}))

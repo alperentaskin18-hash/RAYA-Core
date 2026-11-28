@@ -31,6 +31,7 @@ def execute(directory, ident, fingerprint, allow, out, stopping):
             image.thumbnail((480,320))
             if not stopping.is_set() and out.qsize()<2:
                 out.put_nowait(("frame",image))
+        emit.navigate=lambda direction: out.put_nowait(("navigate",direction)) if out.qsize()<2 else None
         emit.preview=preview
         with p.transaction():
             result = services.review(
@@ -221,7 +222,11 @@ class Operator:
                 kind, value = self.output.get_nowait()
             except queue.Empty:
                 break
-            if kind == "frame":
+            if kind == "navigate":
+                from .raya_hud import NAV
+                names=[row[0] for row in NAV]
+                self.a.navigate(names[(names.index(self.a.selected)+(1 if value=="next" else -1))%len(names)])
+            elif kind == "frame":
                 from PIL import ImageTk
                 panel=self.a.root.children.get("studio_preview")
                 if panel is None:
