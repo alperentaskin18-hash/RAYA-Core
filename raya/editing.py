@@ -36,6 +36,7 @@ def timeline(app, body, project):
     caption = tk.StringVar(body)
     duration = tk.IntVar(body)
     zoom = tk.DoubleVar(body)
+    start_zoom = tk.DoubleVar(body)
     env = tk.StringVar(body)
     transition = tk.StringVar(body)
     aspect = tk.StringVar(body, value=project["aspect"])
@@ -56,7 +57,8 @@ def timeline(app, body, project):
     entry("Süre", duration, 4)
     entry("Ortam", env, 8, film.LOCATIONS[project["theme"]])
     entry("Geçiş", transition, 8, ("cut", "dissolve"))
-    entry("Yakınlık", zoom, 4)
+    entry("İlk yakınlık", start_zoom, 4)
+    entry("Son", zoom, 4)
     lower = ttk.Frame(body)
     lower.pack(fill="x")
     ttk.Label(lower, text="Altyazı").pack(side="left")
@@ -80,6 +82,31 @@ def timeline(app, body, project):
     media = ttk.Frame(body)
     media.pack(fill="x")
     refs = {}
+    selectors = []
+    query = tk.StringVar(body)
+    ttk.Label(media, text="Varlık ara").pack(side="left")
+    search = ttk.Entry(media, width=10, textvariable=query)
+    search.pack(side="left")
+
+    def filter_assets(*_):
+        text = query.get().strip().casefold()
+        for box, suffixes in selectors:
+            box.configure(
+                values=[
+                    "—",
+                    *[
+                        n
+                        for n, v in assets.items()
+                        if v["file"].lower().endswith(suffixes)
+                        and any(
+                            text in str(v[k]).casefold()
+                            for k in ("name", "file", "source", "license")
+                        )
+                    ],
+                ]
+            )
+
+    search.bind("<KeyRelease>", filter_assets)
     for key, suffixes, title in (
         ("image", (".jpg", ".jpeg", ".png"), "Görsel"),
         ("audio", (".wav",), "Ses"),
@@ -87,16 +114,12 @@ def timeline(app, body, project):
         var = tk.StringVar(body, value=project.get(key, {}).get("name", "—"))
         refs[key] = var
         ttk.Label(media, text=title).pack(side="left")
-        ttk.Combobox(
-            media,
-            textvariable=var,
-            values=[
-                "—",
-                *[n for n, v in assets.items() if v["file"].lower().endswith(suffixes)],
-            ],
-            width=13,
-            state="readonly",
-        ).pack(side="left")
+        box = ttk.Combobox(media, textvariable=var, width=12, state="readonly")
+        box.pack(side="left")
+        selectors.append((box, suffixes))
+    filter_assets()
+    cues = tk.BooleanVar(body, value=project.get("scene_cues", False))
+    ttk.Checkbutton(media, text="Sahne sesi", variable=cues).pack(side="left")
     action = tk.StringVar(body)
     if project["theme"] == "space":
         ttk.Combobox(
@@ -129,6 +152,11 @@ def timeline(app, body, project):
             transition=transition.get(),
             zoom=zoom.get(),
         )
+        if start_zoom.get() or "start_zoom" in candidate["scenes"][current]:
+            candidate["scenes"][current]["start_zoom"] = start_zoom.get()
+        candidate.pop("scene_cues", None)
+        if cues.get():
+            candidate["scene_cues"] = True
         if project["theme"] == "space":
             candidate["scenes"][current]["action"] = action.get()
         for key, var in refs.items():
@@ -138,7 +166,7 @@ def timeline(app, body, project):
         film.validate_args("project-save", candidate)
         if candidate.get("image") != project.get("image"):
             overlay = film.load_overlay(app.profile, candidate)
-        for k in ("image", "audio"):
+        for k in ("image", "audio", "scene_cues"):
             if k not in candidate:
                 project.pop(k, None)
         project.update(candidate)
@@ -153,6 +181,7 @@ def timeline(app, body, project):
         caption.set(row["caption"])
         env.set(row["environment"])
         zoom.set(row["zoom"])
+        start_zoom.set(row.get("start_zoom", 0))
         transition.set(row["transition"])
         cursor.set(sum(s["seconds"] for s in project["scenes"][:i]))
 
@@ -174,6 +203,36 @@ def timeline(app, body, project):
     select(0)
     scenes.selection_set(0)
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="film-preview")
+    strip = ttk.Frame(side)
+    strip.pack(fill="x")
+
+    def jump(index):
+        try:
+            update()
+            select(index)
+            scenes.selection_clear(0, "end")
+            scenes.selection_set(index)
+            scenes.see(index)
+        except (ValueError, tk.TclError) as exc:
+            status.configure(text=str(exc))
+
+    thumbs = [ttk.Button(strip, width=5) for _ in range(3)]
+    for button in thumbs:
+        button.pack(side="left")
+    strip_task = None
+    strip_key = None
+
+    def tiles(snapshot, indices, overlay):
+        result = []
+        elapsed = [sum(s["seconds"] for s in snapshot["scenes"][:i]) for i in indices]
+        for index, at in zip(indices, elapsed):
+            image = film.preview(
+                snapshot, at + snapshot["scenes"][index]["seconds"] * 0.5, overlay
+            )
+            image.thumbnail((58, 36))
+            result.append(image)
+        return result
+
     future = None
     last = None
     timer = None
@@ -186,7 +245,7 @@ def timeline(app, body, project):
         stamp = time.monotonic()
 
     def refresh():
-        nonlocal future, last, timer, stamp, play
+        nonlocal future, last, timer, stamp, play, strip_task, strip_key
         try:
             now = time.monotonic()
             if play:
@@ -202,6 +261,24 @@ def timeline(app, body, project):
                 photo = ImageTk.PhotoImage(image, master=preview)
                 preview.configure(image=photo)
                 preview.image = photo
+            first = min(max(0, current - 1), max(0, len(project["scenes"]) - 3))
+            indices = tuple(range(first, min(first + 3, len(project["scenes"]))))
+            key = (indices, str(project))
+            if strip_task and strip_task.done():
+                images = strip_task.result()
+                strip_task = None
+                if key == strip_key:
+                    for button, i, image in zip(thumbs, indices, images):
+                        photo = ImageTk.PhotoImage(image, master=strip)
+                        button.configure(image=photo, command=lambda n=i: jump(n))
+                        button.image = photo
+            if strip_task is None and key != strip_key:
+                strip_key = key
+                strip_task = pool.submit(
+                    tiles, copy.deepcopy(project), indices, overlay
+                )
+                for button in thumbs[len(indices) :]:
+                    button.pack_forget()
             pos = round(cursor.get(), 1)
             if future is None and pos != last:
                 last = pos

@@ -28,6 +28,13 @@ LABELS = {
 LABELS.update(
     {
         "dashboard": "Stüdyo ana sayfası",
+        "core-change": "Çekirdek işlemi",
+        "desktop-sequence": "Masaüstü adımları",
+        "diagnostics": "Sistem tanısı",
+        "flow-recover": "İş akışını kurtar",
+        "install-ffmpeg": "FFmpeg kurulumu",
+        "notification-options": "Bildirim tercihleri",
+        "result-export": "Sonucu dışa aktar",
         "asset-register": "Varlık kaydı",
         "output-location": "Çıktı konumları",
         "backup-export": "Yedeği dışa aktar",

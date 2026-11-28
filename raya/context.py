@@ -252,6 +252,41 @@ def outcomes(p):
     ]
 
 
+def compare(p, operation):
+    """Compare the most recent terminal runs of the same operation with its preceding runs."""
+    from statistics import median
+    from .studio import CATALOG
+
+    require(operation in CATALOG, "Choose an existing Studio operation")
+    rows = p.db.execute(
+        """SELECT json_extract(value,'$.state'), json_extract(value,'$.elapsed_ms')
+           FROM objects WHERE kind='requests'
+           AND json_extract(value,'$.operation')='studio'
+           AND json_extract(value,'$.destination')=?
+           AND json_extract(value,'$.state') IN ('completed','failed','cancelled')
+           ORDER BY rowid DESC LIMIT 20""",
+        (operation,),
+    ).fetchall()
+    size = len(rows) // 2
+
+    def describe(group):
+        timings = [ms for _, ms in group if ms is not None]
+        return dict(
+            runs=len(group),
+            completed=sum(state == "completed" for state, _ in group),
+            failed=sum(state == "failed" for state, _ in group),
+            cancelled=sum(state == "cancelled" for state, _ in group),
+            timed=len(timings),
+            median_ms=median(timings) if timings else None,
+        )
+
+    return dict(
+        operation=operation,
+        recent=describe(rows[:size] if size else rows),
+        previous=describe(rows[size : size * 2] if size else []),
+    )
+
+
 def catalogue(p, term):
     rows = []
     for route, entry in p.all("cloud_catalog").items():

@@ -135,6 +135,23 @@ class Ultimate(unittest.TestCase):
         self.assertEqual(r["state"], "pending")
         self.act(r)
 
+    def test_compare_observed_receipts_and_old_unknown_time(self):
+        from raya.context import compare
+
+        w = dict(
+            name="plot", components=[dict(kind="chart", label="Data", value=[1, 2])]
+        )
+        self.op("workspace", w)
+        with self.p.transaction():
+            recent = next(iter(self.p.all("requests").values()))
+            recent.pop("elapsed_ms")
+            self.p.put("requests", recent["request_id"], recent)
+        self.op("workspace", w)
+        result = compare(self.p, "workspace")
+        self.assertEqual(result["recent"]["completed"], 1)
+        self.assertGreaterEqual(result["recent"]["median_ms"], 0)
+        self.assertIsNone(result["previous"]["median_ms"])
+
     def test_bilingual_story_and_snapshot(self):
         from raya.film import parse, preview
 
@@ -157,6 +174,26 @@ class Ultimate(unittest.TestCase):
         with self.p.transaction():
             r = command(self.p, "Render project moon-relay")
         self.assertEqual(r["content"]["destination"], "desktop")
+
+    def test_scene_keyframes_and_opt_in_local_audio(self):
+        import wave
+        from raya import film
+
+        cfg = film.template("space", 6)
+        silent_frame = film.preview(cfg, 0)
+        cfg["scenes"][0]["start_zoom"] = 0.3
+        self.assertNotEqual(film.preview(cfg, 0).tobytes(), silent_frame.tobytes())
+        cfg["scene_cues"] = True
+        film.validate_args("project-save", cfg)
+        args = film.scene_audio(cfg["scenes"], self.home, lambda: None)
+        with wave.open(args[1], "rb") as audio:
+            self.assertEqual(audio.getnframes(), 6 * audio.getframerate())
+            self.assertTrue(any(audio.readframes(1600)))
+            audio.setpos(audio.getframerate() // 2)
+            self.assertFalse(any(audio.readframes(1600)))
+        cfg["scenes"][0]["start_zoom"] = float("nan")
+        with self.assertRaises(ValueError):
+            film.validate_args("project-save", cfg)
 
     def test_backup_restore_new_profile_and_digest(self):
         self.op(

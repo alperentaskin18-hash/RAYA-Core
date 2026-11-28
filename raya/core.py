@@ -3,6 +3,7 @@
 import hashlib
 import json
 import sqlite3
+import time
 from contextlib import contextmanager
 from .storage import child, profile_root
 from uuid import uuid4
@@ -233,6 +234,7 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
 
     if any(contains(request["content"], value) for value in values(profile)):
         allow = False
+    started = time.monotonic()
     key = request["destination"]
     current = profile.get("skills", key)
     descriptor = {
@@ -387,6 +389,12 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
             request["state"] = "cancelled"
         except (ImportError, OSError, RuntimeError, ValueError) as exc:
             request.update(state="failed", error=str(exc))
+    if request["operation"] == "studio" and request["state"] in (
+        "completed",
+        "failed",
+        "cancelled",
+    ):
+        request["elapsed_ms"] = round((time.monotonic() - started) * 1000, 2)
     if request["operation"] == "ai-generate":
         from .context import finish
 

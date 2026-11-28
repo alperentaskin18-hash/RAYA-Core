@@ -146,6 +146,7 @@ def validate_args(op, a):
             "destination",
             "image",
             "audio",
+            "scene_cues",
         },
         "Invalid project fields",
     )
@@ -159,6 +160,11 @@ def validate_args(op, a):
         and a["destination"] in ("exports", "desktop"),
         "Invalid project format",
     )
+    if "scene_cues" in a:
+        require(
+            a["scene_cues"] is True and "audio" not in a,
+            "Choose scene cues or imported audio",
+        )
     for kind in ("audio", "image"):
         if kind in a:
             from .asset_library import validate_args as validate_asset
@@ -173,8 +179,17 @@ def validate_args(op, a):
     for s in scenes:
         require(
             isinstance(s, dict)
-            and set(s)
-            == {"seconds", "caption", "environment", "zoom", "transition", "action"}
+            and {"seconds", "caption", "environment", "zoom", "transition", "action"}
+            <= s.keys()
+            <= {
+                "seconds",
+                "caption",
+                "environment",
+                "zoom",
+                "start_zoom",
+                "transition",
+                "action",
+            }
             and s["environment"] in LOCATIONS[theme],
             "Unsupported scene",
         )
@@ -183,7 +198,9 @@ def validate_args(op, a):
             and 1 <= s["seconds"] <= 120
             and s["transition"] in ("cut", "dissolve")
             and type(s["zoom"]) in (int, float)
-            and 0 <= s["zoom"] <= 0.4,
+            and 0 <= s["zoom"] <= 0.4
+            and type(s.get("start_zoom", 0)) in (int, float)
+            and 0 <= s.get("start_zoom", 0) <= 0.4,
             "Invalid scene timing",
         )
         require(
@@ -346,12 +363,15 @@ def scene_image(a, i, t):
         im = canvas
     else:
         im = ImageOps.fit(im, size)
-    if a["theme"] != "tides":
-        z = s["zoom"] * u * 0.5
+    if a["theme"] != "tides" or "start_zoom" in s:
+        begin = s.get("start_zoom", 0)
+        z = (begin + (s["zoom"] - begin) * u) * 0.5
         w, h = im.size
         im = im.crop((int(w * z), int(h * z), w - int(w * z), h - int(h * z))).resize(
             size
         )
+    if a["theme"] != "tides":
+        h, w = im.height, im.width
         d = ImageDraw.Draw(im, "RGBA")
         d.rectangle((0, h - 85, w, h), fill=(7, 17, 28, 215))
         d.text((24, h - 74), TITLES[a["theme"]].upper(), font=font(15), fill="#94d9d0")
@@ -389,6 +409,37 @@ def load_overlay(p, a):
         return im.convert("RGBA")
 
 
+def scene_audio(scenes, folder, check):
+    """Write one short original chime for each scene, with silence in between."""
+    import struct
+    import wave
+
+    path = folder / "scene-cues.wav"
+    rate = 16000
+    with wave.open(str(path), "wb") as output:
+        output.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        for index, scene in enumerate(scenes):
+            check()
+            count = rate // 5
+            hz = (330, 440, 495, 550)[index % 4]
+            samples = (
+                int(
+                    4400
+                    * math.sin(2 * math.pi * hz * i / rate)
+                    * math.sin(math.pi * i / count) ** 2
+                )
+                for i in range(count)
+            )
+            output.writeframesraw(struct.pack(f"<{count}h", *samples))
+            pending = rate * scene["seconds"] - count
+            while pending:
+                check()
+                block = min(rate, pending)
+                output.writeframesraw(bytes(2 * block))
+                pending -= block
+    return ["-i", str(path), "-c:a", "aac"]
+
+
 def perform(p, op, a, check, emit):
     for kind in ("image", "audio"):
         if kind in a:
@@ -416,6 +467,9 @@ def perform(p, op, a, check, emit):
         from .shorts import audio_args
 
         audio = lambda tmp: audio_args(p, a["audio"], tmp)
+
+    elif a.get("scene_cues"):
+        audio = lambda tmp: scene_audio(a["scenes"], tmp, check)
 
     def frame(t, u, _):
         if emit and int(t * a["fps"]) % a["fps"] == 0:

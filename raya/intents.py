@@ -102,6 +102,8 @@ def interpret(p, text, now=None):
         ("hafıza ara", context.search),
         ("search memory", context.search),
         ("sohbet ara", context.history),
+        ("search conversations", context.history),
+        ("search models", context.catalogue),
         ("model ara", context.catalogue),
     ):
         if lower == prefix or lower.startswith(prefix + " "):
@@ -159,6 +161,8 @@ def interpret(p, text, now=None):
     if lower.startswith("yetenek ara "):
         term = lower[12:]
         return {k: v for k, v in p.all("skill_cards").items() if term in str(v).lower()}
+    if lower.startswith(("sonuçları karşılaştır ", "compare outcomes ")):
+        return context.compare(p, lower.split()[-1])
     if lower in ("işlem geçmişi", "operation history"):
         return context.outcomes(p)
     if lower.startswith(("yöntem öner:", "recommend approach:")):

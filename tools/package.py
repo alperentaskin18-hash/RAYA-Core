@@ -8,6 +8,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+evidence/ultimate/4k-cues.json
+evidence/ultimate/regression.json
 ULTIMATE.md
 evidence/ultimate/adapters.json
 evidence/ultimate/agents.png
