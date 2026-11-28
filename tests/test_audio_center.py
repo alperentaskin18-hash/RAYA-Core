@@ -8,6 +8,7 @@ import threading
 import time
 import tkinter as tk
 import unittest
+import weakref
 from array import array
 from collections import deque
 from types import SimpleNamespace
@@ -271,6 +272,47 @@ class InteractionTests(unittest.TestCase):
             again.window.destroy()
 
     @gui
+    def test_closed_controllers_release_widgets_and_resize_timers_on_owner(self):
+        app = LiveApp(self.p)
+        self.addCleanup(app.close)
+        root = app.root
+        app.resize(None)
+        superseded = app.layout_after
+        app.layout()
+        self.assertNotIn(superseded, root.tk.call("after", "info"))
+        app.operator.show("test")
+        with patch.object(voice_audio, "devices", lambda refresh: ROWS):
+            center = audio_settings.open_audio_settings(root, self.p)
+            pump(root, lambda: center.worker is None)
+        app.resize(None)
+        pending = (app.layout_after, app.anim_after, app.metric_after)
+        finalized = []
+
+        def track(widget):
+            weakref.finalize(widget, lambda: finalized.append(threading.get_ident()))
+            return weakref.ref(widget)
+
+        refs = [
+            track(w)
+            for w in (
+                root,
+                app.canvas,
+                app.entry,
+                app.operator.box,
+                center.window,
+                center.meter,
+                center.connection,
+                *center.fields.values(),
+            )
+        ]
+        app.close()
+        self.assertTrue(set(pending).isdisjoint(root.tk.call("after", "info")))
+        del root
+        # Both controllers are still reachable, as they can be in a traceback.
+        self.assertTrue(all(ref() is None for ref in refs))
+        self.assertEqual(finalized, [threading.get_ident()] * len(refs))
+
+    @gui
     def test_provider_hitboxes_editor_catalog_menu_and_removal(self):
         initial = {"provider": "omniroute", "model": "auto/best-coding", "port": 20128}
         with self.p.transaction():
@@ -431,8 +473,23 @@ class InteractionTests(unittest.TestCase):
                 engine, "exchange", return_value={"text": "response", "usage": {}}
             ) as exchange,
         ):
-            x, y = app.xy(1283, 806)
-            app.canvas.event_generate("<Button-1>", x=round(x), y=round(y))
+            app.root.geometry("+0+0")
+            pump(
+                app.root,
+                lambda: app.canvas.winfo_viewable()
+                and app.canvas.winfo_width() > 1
+                and app.layout_after is None,
+            )
+            x, y = map(round, app.xy(1283, 806))
+            self.assertTrue(
+                0 <= app.canvas.winfo_rootx() + x < app.root.winfo_screenwidth()
+            )
+            self.assertTrue(
+                0 <= app.canvas.winfo_rooty() + y < app.root.winfo_screenheight()
+            )
+            app.canvas.event_generate("<Button-1>", x=x, y=y, when="tail")
+            app.canvas.event_generate("<ButtonRelease-1>", x=x, y=y, when="tail")
+            pump(app.root, lambda: "voice" in app.root.children)
             panel = app.root.children["voice"]
             buttons = {
                 w.cget("text"): w for w in panel.winfo_children()[-1].winfo_children()

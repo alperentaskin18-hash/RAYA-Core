@@ -226,8 +226,13 @@ class LiveApp:
                 pass
         self.root = tk.Tk()
         self.root.title("R.A.Y.A • REACTOR HUD V6.1 — Canlı donanım")
-        self.root.geometry("1648x928")
-        self.root.minsize(824, 464)
+        # Keep the command bar reachable when the windowed desktop is smaller
+        # than the reference artwork. layout() scales both drawing and hitboxes.
+        max_w, max_h = self.root.maxsize()
+        width = min(W, max_w, self.root.winfo_screenwidth())
+        height = min(H, max_h, self.root.winfo_screenheight())
+        self.root.geometry(f"{width}x{height}")
+        self.root.minsize(min(824, width), min(464, height))
         self.canvas = tk.Canvas(self.root, bg="#020a13", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.bg = clean_background()
@@ -343,7 +348,10 @@ class LiveApp:
             self.canvas.coords(self.items[key], *self.xy(x, y))
 
     def layout(self):
-        self.layout_after = None
+        # Startup can lay out synchronously while a Configure timer is pending.
+        if self.layout_after is not None:
+            self.root.after_cancel(self.layout_after)
+            self.layout_after = None
         w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
         self.s = min(w / W, h / H)
         self.ox = (w - W * self.s) / 2
@@ -1001,8 +1009,11 @@ class LiveApp:
         self.pages.actions.clear()
         self.pages.a = None
         self.operator.a = None
-        self.operator.window = None
+        self.operator.box = self.operator.window = None
         self.operator.done = None
+        # A caller or exception traceback can outlive the desktop. Drop the
+        # interpreter-owning widgets here, on the thread that created them.
+        self.entry = self.canvas = self.root = None
 
     def run(self):
         self.root.mainloop()

@@ -329,7 +329,10 @@ class AudioSettings:
                 self.window.after_cancel(self.timer)
             if self.worker:
                 self.worker.join()
-            self.saved = None
+            self.timer = self.saved = None
+            self.fields.clear()
+            self.selectors.clear()
+            self.status = self.connection = self.meter = self.window = None
 
 
 def open_audio_settings(root, profile, saved=None):
