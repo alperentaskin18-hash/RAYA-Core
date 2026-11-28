@@ -8,6 +8,26 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+ULTIMATE.md
+evidence/ultimate/adapters.json
+evidence/ultimate/agents.png
+evidence/ultimate/camera-fixture.json
+evidence/ultimate/camera.png
+evidence/ultimate/dashboard.png
+evidence/ultimate/memory-save.png
+evidence/ultimate/metrics.json
+evidence/ultimate/pdf-ocr.json
+evidence/ultimate/project-save.png
+evidence/ultimate/speech.json
+evidence/ultimate/studio-timing.json
+raya/asset_library.py
+raya/core_commands.py
+raya/portable.py
+raya/reminder_output.py
+raya/resources.py
+raya/reviewed_input.py
+raya/transfer_io.py
+tools/ultimate_hud.py
 raya/documents.py
 raya/editing.py
 raya/teams.py

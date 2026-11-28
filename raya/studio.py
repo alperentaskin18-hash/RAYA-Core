@@ -11,26 +11,178 @@ from .dependencies import TURKISH
 
 
 CATALOG = {
-    **{op:("documents",perms,args) for op,perms,args in (
-       ("memory-export",["profile.read","profile.export"],{"name":"memories"}),
-       ("memory-import",["profile.media","profile.write"],{"file":"memories.txt","sha256":"","name":"import"}),
-       ("analyze-document",["profile.media","profile.export"],{"file":"notes.txt","sha256":"","name":"analysis"}),
-       ("conversation-export",["profile.read","profile.export"],{"name":"conversation","thread":"general"}))},
-    "team-create":("teams",["profile.write"],{}),
-    "dependency-check":("dependencies",["system.inspect"],{}),"install-ocr-tur":("dependencies",["network.download","profile.install"],TURKISH),
-    **{op:("maintenance",[perm],args) for op,perm,args in (
-        ("backup","profile.backup",{"name":"snapshot"}),("restore","profile.restore",{"name":"recovered","source":"snapshot","sha256":""}),
-        ("notification-state","profile.write",{"name":"notification","read":True}),("quiet-hours","profile.write",{"start":22,"end":8}),
-        ("resource-mode","profile.write",{"mode":"low"}),("skill-rollback","skill.configure",{"name":"card"}),
-        ("skill-card","skill.configure",{"name":"card","skill":"local/reverse","category":"text","instructions":"Metni ters çevir","license":"Operator declaration required","version":1,"enabled":True}))},
-    "project-save":("film",["profile.write"],{}),"project-render":("film",["local.render","profile.export"],{}),
-    "document-ocr":("document_ocr",["profile.media","ocr.local"],{"file":"page.png","language":"eng","rotation":0}),
-    **{op:("context",["profile.write"],args) for op,args in {
-        "memory-save":{"name":"project","text":"Proje bağlamı","category":"project","days":30},
-        "memory-delete":{"name":"project"}, "conversation-select":{"name":"general"},
-        "experience-save":{"name":"approach","request":"receipt","note":"Doğrulanmış yöntem"},
-        "experience-delete":{"name":"approach"}}.items()},
-    **{op:("files",[perm],{"location":"desktop","source":"notes.txt","name":"notes.txt","version":[0,0,0,0]}) for op,perm in (("file-import","file.import"),("file-copy","file.export"))},
+    "install-ffmpeg": ("portable", ["network.download", "profile.install"], {}),
+    "result-export": (
+        "documents",
+        ["profile.read", "profile.export"],
+        {"name": "result", "request": "receipt-id"},
+    ),
+    "flow-recover": (
+        "flows",
+        ["workflow.recover"],
+        {"name": "brief", "request": "receipt-id"},
+    ),
+    "diagnostics": (
+        "maintenance",
+        ["system.inspect", "profile.export"],
+        {"name": "diagnostics"},
+    ),
+    "desktop-sequence": (
+        "reviewed_input",
+        ["desktop.input", "screen.read"],
+        {"window": "Notepad", "window_id": 1, "steps": [{"action": "focus"}]},
+    ),
+    "notification-options": (
+        "maintenance",
+        ["notification.local"],
+        {"native": False, "sound": False, "spoken": False},
+    ),
+    "core-change": (
+        "core_commands",
+        ["profile.write"],
+        {"command": "goal-create", "arguments": {"title": "Yeni hedef"}},
+    ),
+    "backup-export": (
+        "maintenance",
+        ["profile.backup", "profile.export"],
+        {"name": "snapshot"},
+    ),
+    "backup-import": (
+        "maintenance",
+        ["profile.backup", "profile.media"],
+        {"name": "snapshot", "file": "snapshot.txt", "sha256": ""},
+    ),
+    "output-location": (
+        "files",
+        ["profile.write"],
+        {"operation": "default", "location": "exports"},
+    ),
+    "asset-register": (
+        "asset_library",
+        ["profile.media", "profile.write"],
+        {
+            "name": "illustration",
+            "file": "art.png",
+            "sha256": "",
+            "source": "",
+            "license": "",
+        },
+    ),
+    "file-open": (
+        "files",
+        ["desktop.open"],
+        {
+            "name": "movie.mp4",
+            "location": "exports",
+            "folder": False,
+            "version": [0, 0, 0, 0],
+        },
+    ),
+    **{
+        op: ("documents", perms, args)
+        for op, perms, args in (
+            ("memory-export", ["profile.read", "profile.export"], {"name": "memories"}),
+            (
+                "memory-import",
+                ["profile.media", "profile.write"],
+                {"file": "memories.txt", "sha256": "", "name": "import"},
+            ),
+            (
+                "analyze-document",
+                ["profile.media", "profile.export"],
+                {"file": "notes.txt", "sha256": "", "name": "analysis"},
+            ),
+            (
+                "conversation-export",
+                ["profile.read", "profile.export"],
+                {"name": "conversation", "thread": "general"},
+            ),
+        )
+    },
+    "team-create": ("teams", ["profile.write"], {}),
+    "dependency-check": ("dependencies", ["system.inspect"], {}),
+    "install-ocr-tur": (
+        "dependencies",
+        ["network.download", "profile.install"],
+        TURKISH,
+    ),
+    **{
+        op: ("maintenance", [perm], args)
+        for op, perm, args in (
+            ("backup", "profile.backup", {"name": "snapshot"}),
+            (
+                "restore",
+                "profile.restore",
+                {"name": "recovered", "source": "snapshot", "sha256": ""},
+            ),
+            (
+                "notification-state",
+                "profile.write",
+                {"name": "notification", "read": True},
+            ),
+            ("quiet-hours", "profile.write", {"start": 22, "end": 8}),
+            ("resource-mode", "profile.write", {"mode": "low"}),
+            ("skill-rollback", "skill.configure", {"name": "card"}),
+            (
+                "skill-card",
+                "skill.configure",
+                {
+                    "name": "card",
+                    "skill": "local/reverse",
+                    "category": "text",
+                    "instructions": "Metni ters çevir",
+                    "license": "Operator declaration required",
+                    "version": 1,
+                    "enabled": True,
+                },
+            ),
+        )
+    },
+    "project-save": ("film", ["profile.write"], {}),
+    "project-render": ("film", ["local.render", "profile.export"], {}),
+    "document-ocr": (
+        "document_ocr",
+        ["profile.media", "ocr.local"],
+        {
+            "file": "page.png",
+            "language": "eng",
+            "rotation": 0,
+            "page": 1,
+            "filter": "contrast",
+        },
+    ),
+    **{
+        op: ("context", ["profile.write"], args)
+        for op, args in {
+            "memory-save": {
+                "name": "project",
+                "text": "Proje bağlamı",
+                "category": "project",
+                "days": 30,
+            },
+            "memory-delete": {"name": "project"},
+            "conversation-select": {"name": "general"},
+            "experience-save": {
+                "name": "approach",
+                "request": "receipt",
+                "note": "Doğrulanmış yöntem",
+            },
+            "experience-delete": {"name": "approach"},
+        }.items()
+    },
+    **{
+        op: (
+            "files",
+            [perm],
+            {
+                "location": "desktop",
+                "source": "notes.txt",
+                "name": "notes.txt",
+                "version": [0, 0, 0, 0],
+            },
+        )
+        for op, perm in (("file-import", "file.import"), ("file-copy", "file.export"))
+    },
     "cinema": (
         "cinema",
         ["local.render", "profile.export"],
@@ -156,13 +308,19 @@ CATALOG = {
 
 
 def example(op):
-    if op=="team-create":
+    if op == "install-ffmpeg":
+        from .portable import FFMPEG
+
+        return dict(FFMPEG)
+    if op == "team-create":
         from .teams import EXAMPLE
         import copy
+
         return copy.deepcopy(EXAMPLE)
     cfg = dict(CATALOG[op][2])
-    if op in ("project-save","project-render"):
+    if op in ("project-save", "project-render"):
         from .film import template
+
         return template("space")
     if op == "shorts":
         from .shorts import STORY
@@ -173,13 +331,18 @@ def example(op):
             keyframes=[[0, 0.16], [0.39, 0.52], [0.56, 0.52], [0.85, 0.76], [1, 0.76]],
             zoom=0.08,
         )
-    if op=="camera":cfg.update(resolution="640x480",fps=15)
-    if op=="ocr":cfg.update(language="eng")
-    if op=="gesture":cfg.update(cursor_enabled=False,hold_ms=1200)
+    if op == "camera":
+        cfg.update(resolution="640x480", fps=15)
+    if op == "ocr":
+        cfg.update(language="eng")
+    if op == "gesture":
+        cfg.update(
+            cursor_enabled=False, hold_ms=1200, backend="silhouette", confidence=0.65
+        )
     return cfg
 
 
-def validate_workspace(a):
+def validate_workspace(a, *, nested=False):
     require(a.keys() == {"name", "components"}, "invalid workspace")
     identifier(a["name"], "workspace")
     items = a["components"]
@@ -193,19 +356,44 @@ def validate_workspace(a):
         )
         text_field(item["label"], "label", 64)
         kind, v = item["kind"], item["value"]
-        if kind == "chart":
+        if kind == "tabs":
+            require(
+                not nested and isinstance(v, list) and 1 <= len(v) <= 4,
+                "Choose 1–4 tabs",
+            )
+            for tab in v:
+                require(
+                    isinstance(tab, dict) and set(tab) == {"title", "components"},
+                    "Invalid tab",
+                )
+                text_field(tab["title"], "tab title", 32)
+                validate_workspace(
+                    {"name": "tab", "components": tab["components"]}, nested=True
+                )
+        elif kind == "chart":
             require(
                 isinstance(v, list)
                 and 1 <= len(v) <= 128
                 and all(type(n) in (int, float) and abs(n) <= 1e12 for n in v),
                 "invalid chart",
             )
-        elif kind=="progress":
-            require(type(v) in (int,float) and 0<=v<=100,"Progress must be 0–100")
-        elif kind=="table":
-            require(isinstance(v,list) and 1<=len(v)<=50 and all(isinstance(row,list) and 1<=len(row)<=8 and len(row)==len(v[0]) and all(isinstance(cell,str) and len(cell)<=200 for cell in row) for row in v),"Invalid table")
-        elif kind=="action":
-            require(isinstance(v,str) and v in CATALOG,"Unknown action")
+        elif kind == "progress":
+            require(type(v) in (int, float) and 0 <= v <= 100, "Progress must be 0–100")
+        elif kind == "table":
+            require(
+                isinstance(v, list)
+                and 1 <= len(v) <= 50
+                and all(
+                    isinstance(row, list)
+                    and 1 <= len(row) <= 8
+                    and len(row) == len(v[0])
+                    and all(isinstance(cell, str) and len(cell) <= 200 for cell in row)
+                    for row in v
+                ),
+                "Invalid table",
+            )
+        elif kind == "action":
+            require(isinstance(v, str) and v in CATALOG, "Unknown action")
         elif kind == "preview":
             import re
 
@@ -215,7 +403,9 @@ def validate_workspace(a):
             )
         else:
             require(
-                kind in ("panel", "form") and isinstance(v, str) and len(v) <= 2048,
+                kind in ("panel", "form", "card")
+                and isinstance(v, str)
+                and len(v) <= 2048,
                 "invalid text component",
             )
 
@@ -239,9 +429,10 @@ def epoch(p):
 
 def plan(p, op, a):
     validate(op, a)
-    if op in ("memory-save","experience-save"):
+    if op in ("memory-save", "experience-save"):
         from .reactor.services import protected
-        require(not protected(p,a),"Protected content")
+
+        require(not protected(p, a), "Protected content")
     require(not any(vault.contains(a, s) for s in vault.values(p)), "protected value")
     return propose(p, "studio", op, a, digest(epoch(p)), CATALOG[op][1])
 
@@ -315,6 +506,18 @@ def execute(p, req, emit, stop):
 
 
 def command(p, cmd, a):
+    if cmd == "studio-transfer":
+        from .files import proposal
+
+        require(a["operation"] in ("file-import", "file-copy"), "Invalid transfer")
+        return proposal(
+            p,
+            a["operation"],
+            a["location"],
+            a["source"],
+            a["name"],
+            a.get("replace") is True,
+        )
     if cmd == "studio-plan":
         return plan(p, a["operation"], a["arguments"])
     if cmd == "studio-stop":
@@ -325,7 +528,7 @@ def command(p, cmd, a):
         return {"rules": p.all("schedules"), "history": p.all("notifications")}
     if cmd == "studio-status":
         return {
-            "operations": {op: ex for op, (_, _, ex) in CATALOG.items()},
+            "operations": {op: example(op) for op in CATALOG},
             "workspaces": list(p.all("workspaces")),
             "epoch": epoch(p),
         }

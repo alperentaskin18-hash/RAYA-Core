@@ -9,9 +9,10 @@
       1280,
       720
     ],
-    "sha256": "7f5fef5f1ccecdd6e0161b9d0d1439739db005ccaeb73c6554c0c0d0c316ece2",
-    "bytes": 3448658,
-    "seconds_to_render": 17.59,
+    "sha256": "e6f92730e9fc8462f16aca45bda07d09844c26cdd45df7a5ec05d5062649f5dd",
+    "bytes": 3411218,
+    "assets": [],
+    "seconds_to_render": 16.63,
     "streams": [
       {
         "codec_type": "video",
@@ -32,9 +33,10 @@
       1080,
       1920
     ],
-    "sha256": "78b8d010e90dc7f2e4e4b3d61bb4b15d64c580f222bd41eb666ed310e6f5f96b",
-    "bytes": 4063485,
-    "seconds_to_render": 9.38,
+    "sha256": "c2e3ba523a86bba11c2566c72098dfd4bdbd9ebde860cb6fddf003fec4a6d533",
+    "bytes": 4042105,
+    "assets": [],
+    "seconds_to_render": 9.44,
     "streams": [
       {
         "codec_type": "video",
@@ -55,9 +57,10 @@
       1280,
       720
     ],
-    "sha256": "a374a0a55de60c8d003893bd67166e92beaf1b72db81940ce3dca9a0f3ecd025",
-    "bytes": 1037809,
-    "seconds_to_render": 23.98,
+    "sha256": "48101dd11a68551f1f55ce843d2e48d78d62c2426af04575d09ded0cb87e5b8e",
+    "bytes": 1010949,
+    "assets": [],
+    "seconds_to_render": 23.59,
     "streams": [
       {
         "codec_type": "video",

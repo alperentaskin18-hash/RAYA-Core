@@ -241,6 +241,9 @@ class LiveApp:
         self.root.minsize(min(824, width), min(464, height))
         self.canvas = tk.Canvas(self.root, bg="#020a13", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
+        from ..workbench import install_drop
+
+        install_drop(self)
         self.bg = clean_background()
         self.core = Core()
         self.core_back = (
@@ -251,6 +254,9 @@ class LiveApp:
         )
         from ..scheduler import Scheduler
 
+        from ..reminder_output import ReminderOutput
+
+        self.reminder_output = ReminderOutput()
         self.scheduler = Scheduler(profile.directory)
         self.monitor = monitor or Monitor()
         self.weather = weather or Weather(city, weather_enabled)
@@ -945,9 +951,22 @@ class LiveApp:
             return
         self.refresh_data()
         if not self.scheduler.messages.empty():
-            self.toast(
-                services.visible(self.profile, self.scheduler.messages.get_nowait())
+            message = services.visible(
+                self.profile, self.scheduler.messages.get_nowait()
             )
+            self.toast(message)
+            options = self.profile.get("notification_prefs", "active", {})
+            if any(options.values()):
+                from ..voice import settings
+
+                try:
+                    self.reminder_output.notify(
+                        self.root, message, options, settings(self.profile)
+                    )
+                except (OSError, RuntimeError) as exc:
+                    self.toast(str(exc))
+        if not self.reminder_output.errors.empty():
+            self.toast(self.reminder_output.errors.get_nowait())
         self.draw_metrics()
         self.draw_footer()
         self.metric_after = self.root.after(1000, self.telemetry)
@@ -1034,8 +1053,9 @@ class LiveApp:
             from ..studio_hud import switch
 
             switch(self)
-        elif 1516<=x<=1566 and 19<=y<=57:
+        elif 1516 <= x <= 1566 and 19 <= y <= 57:
             from ..workbench import notification_center
+
             notification_center(self)
         elif 944 < x < 1217 and 866 < y < 906:
             self.change_weather_city()
@@ -1062,7 +1082,8 @@ class LiveApp:
             self.operator.show("")
         elif 1080 < x < 1133 and 779 < y < 834:
             from ..workbench import transfer
-            transfer(self,True)
+
+            transfer(self, True)
         elif 1618 < x < 1645 and y < 40:
             self.close()
         elif 1598 < x < 1618 and y < 40:
@@ -1143,6 +1164,7 @@ class LiveApp:
             return
         self.clear_notice()
         self.closed = True
+        self.reminder_output.close()
         self.operator.close()
         for a in (self.layout_after, self.anim_after, self.metric_after):
             if a:

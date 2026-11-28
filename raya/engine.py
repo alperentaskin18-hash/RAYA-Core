@@ -397,6 +397,8 @@ def prepare(profile, args):
                 if content.get("zero_cost")
                 else (),
                 route["provider"] not in wire.LOCAL,
+                last.get("failures", 0) / max(1, last.get("samples", 0)),
+                last.get("latency_ms", float("inf")),
                 route.get("context_tokens", 32768),
                 name,
             )
@@ -780,10 +782,21 @@ def execute(profile, token, content, approved_settings, emit=None):
                     record["reported_cost_usd"] = reply.reported_cost_usd
                 cloud.settle(profile, attempt_id, record)
                 profile.put("ai_attempts", attempt_id, record)
+                previous = profile.get("ai_health", route_key, {})
                 profile.put(
                     "ai_health",
                     route_key,
-                    {"state": record["state"], "time": int(time.time())},
+                    {
+                        "state": record["state"],
+                        "time": int(time.time()),
+                        "latency_ms": round(
+                            0.75 * previous.get("latency_ms", record["latency_ms"])
+                            + 0.25 * record["latency_ms"]
+                        ),
+                        "samples": previous.get("samples", 0) + 1,
+                        "failures": previous.get("failures", 0)
+                        + int(record["state"] == "failed"),
+                    },
                 )
             if not retryable:
                 raise ValueError(last_error)

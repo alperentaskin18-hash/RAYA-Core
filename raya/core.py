@@ -387,10 +387,14 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
             request["state"] = "cancelled"
         except (ImportError, OSError, RuntimeError, ValueError) as exc:
             request.update(state="failed", error=str(exc))
-    if request["operation"]=="ai-generate":
+    if request["operation"] == "ai-generate":
         from .context import finish
-        finish(profile,request)
-    if request["operation"]=="studio" and request["destination"]=="memory-save":
-        request["content"]={"name":request["content"]["name"],"digest":digest(request["content"])}
+
+        finish(profile, request)
+    if request["operation"] == "studio" and request["destination"] == "memory-save":
+        request["content"] = {
+            "name": request["content"]["name"],
+            "digest": digest(request["content"]),
+        }
     profile.put("requests", token, request)
     return {"id": token, **request}

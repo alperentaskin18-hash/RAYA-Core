@@ -6,7 +6,7 @@ from .core import identifier, require
 
 
 def validate_args(op, a):
-    if op == "flow-rollback":
+    if op in ("flow-rollback", "flow-recover"):
         require(a.keys() == {"name", "request"}, "exact receipt required")
         identifier(a["request"], "request")
     else:
@@ -18,17 +18,46 @@ def validate_args(op, a):
             "invalid workflow",
         )
         scope = set()
-        for index,step in enumerate(a["steps"]):
+        for index, step in enumerate(a["steps"]):
             require(
                 isinstance(step, dict)
-                and {"operation","arguments"}<=step.keys()<={"operation","arguments","repeat","after","if_workspace"}
-                and step["operation"] not in ("flow-create", "flow-rollback"),
+                and {"operation", "arguments"}
+                <= step.keys()
+                <= {
+                    "operation",
+                    "arguments",
+                    "repeat",
+                    "after",
+                    "if_workspace",
+                    "retries",
+                }
+                and step["operation"]
+                not in ("flow-create", "flow-rollback", "flow-recover"),
                 "invalid workflow step",
             )
-            require(type(step.get("repeat",1)) is int and 1<=step.get("repeat",1)<=3,"Repeat limit is three")
-            deps=step.get("after",[])
-            require(isinstance(deps,list) and all(type(n) is int and 0<=n<index for n in deps),"Dependencies must precede this step")
-            if "if_workspace" in step:identifier(step["if_workspace"],"workspace condition")
+            require(
+                type(step.get("repeat", 1)) is int and 1 <= step.get("repeat", 1) <= 3,
+                "Repeat limit is three",
+            )
+            retries = step.get("retries", 0)
+            require(
+                type(retries) is int
+                and 0 <= retries <= 2
+                and (
+                    not retries
+                    or step["operation"]
+                    in ("dependency-check", "displays", "document-ocr")
+                ),
+                "Only read-only steps support retry",
+            )
+            deps = step.get("after", [])
+            require(
+                isinstance(deps, list)
+                and all(type(n) is int and 0 <= n < index for n in deps),
+                "Dependencies must precede this step",
+            )
+            if "if_workspace" in step:
+                identifier(step["if_workspace"], "workspace condition")
             studio.validate(step["operation"], step["arguments"])
             scope.update(studio.CATALOG[step["operation"]][1])
         require(
@@ -59,6 +88,19 @@ def perform(p, op, a, check, emit):
                 history=[],
             )
             audit(f, "created")
+        elif op == "flow-recover":
+            require(
+                f and f["receipt"] == a["request"] and f["epoch"] != studio.epoch(p),
+                "Emergency-stop this exact interrupted workflow first",
+            )
+            receipt = p.get("requests", a["request"])
+            require(
+                receipt and receipt["state"] == "in_progress",
+                "Use normal receipt reconciliation",
+            )
+            f.update(state="cancelled", receipt=None, unresolved_receipt=a["request"])
+            f.pop("stop_after", None)
+            audit(f, "abandoned after stop; effect unknown " + a["request"])
         else:
             require(
                 f
@@ -96,7 +138,7 @@ def control(p, cmd, a):
         return {
             "steps": a["steps"],
             "permissions": a["scope"],
-            "approvals": sum(s.get("repeat",1) for s in a["steps"]),
+            "approvals": sum(s.get("repeat", 1) for s in a["steps"]),
             "effects": 0,
         }
     if cmd == "flow-list":
@@ -109,19 +151,34 @@ def control(p, cmd, a):
         r = p.get("requests", token)
         if r["state"] == "completed":
             f["history"].append(token)
-            index=f["cursor"];step=f["steps"][index]
-            if step["operation"]=="workspace":
-                require(p.get("workspace_revision",step["arguments"]["name"])==token,"Workspace effect changed before verification")
-            completed=f.get("iteration",0)+1
-            if completed>=step.get("repeat",1):
-                f.setdefault("verified_steps",[]).append(index);f["cursor"]+=1;f["iteration"]=0
-            else:f["iteration"]=completed
+            index = f["cursor"]
+            step = f["steps"][index]
+            if step["operation"] == "workspace":
+                if p.get("workspace_revision", step["arguments"]["name"]) != token:
+                    f.update(state="conflict", receipt=None, unresolved_receipt=token)
+                    audit(f, "workspace changed before verification")
+                    p.put("flows", name, f)
+                    return {"workflow": f, "approval": None}
+            f["retry_count"] = 0
+            completed = f.get("iteration", 0) + 1
+            if completed >= step.get("repeat", 1):
+                f.setdefault("verified_steps", []).append(index)
+                f["cursor"] += 1
+                f["iteration"] = 0
+            else:
+                f["iteration"] = completed
             f["receipt"] = None
             f["state"] = "completed" if f["cursor"] == len(f["steps"]) else "ready"
             audit(f, "completed " + token)
         elif r["state"] not in ("pending", "in_progress"):
             f["receipt"] = None
-            f["state"] = "paused"
+            step = f["steps"][f["cursor"]]
+            retry = r["state"] == "failed" and f.get("retry_count", 0) < step.get(
+                "retries", 0
+            )
+            f["state"] = "ready" if retry else "paused"
+            if retry:
+                f["retry_count"] = f.get("retry_count", 0) + 1
             audit(f, r["state"] + " " + token)
     if f.get("stop_after") and not f["receipt"]:
         f["state"] = f.pop("stop_after")
@@ -137,13 +194,18 @@ def control(p, cmd, a):
             f["state"] = "paused"
             audit(f, "emergency stop")
     proposal = None
-    while cmd=="flow-next" and f["state"]=="ready":
-        step=f["steps"][f["cursor"]]
-        if all(n in f.get("verified_steps",list(range(f["cursor"]))) for n in step.get("after",[])) and ("if_workspace" not in step or p.get("workspaces",step["if_workspace"])):break
-        audit(f,"condition skipped step "+str(f["cursor"]))
-        f.setdefault("verified_steps",[])
-        f["cursor"]+=1
-        if f["cursor"]==len(f["steps"]):f["state"]="completed"
+    while cmd == "flow-next" and f["state"] == "ready":
+        step = f["steps"][f["cursor"]]
+        if all(
+            n in f.get("verified_steps", list(range(f["cursor"])))
+            for n in step.get("after", [])
+        ) and ("if_workspace" not in step or p.get("workspaces", step["if_workspace"])):
+            break
+        audit(f, "condition skipped step " + str(f["cursor"]))
+        f.setdefault("verified_steps", [])
+        f["cursor"] += 1
+        if f["cursor"] == len(f["steps"]):
+            f["state"] = "completed"
     if cmd == "flow-next" and f["state"] == "ready":
         s = f["steps"][f["cursor"]]
         proposal = studio.plan(p, s["operation"], s["arguments"])

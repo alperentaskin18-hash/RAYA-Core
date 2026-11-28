@@ -1,0 +1,11 @@
+{
+  "idle_page": "İş Akışı",
+  "idle_cpu_percent": 1.0,
+  "idle_seconds": 2.02,
+  "idle_rss_mib": 63.35,
+  "dashboard_open_ms": 77.96,
+  "project-save_open_ms": 38.26,
+  "camera_open_ms": 26.04,
+  "agents_open_ms": 24.62,
+  "memory-save_open_ms": 26.0
+}

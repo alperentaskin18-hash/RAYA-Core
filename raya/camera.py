@@ -19,7 +19,11 @@ def validate_args(op, a):
         )
         return
     require(
-        {"device","seconds","analysis"} <= a.keys() <= {"device","seconds","analysis","resolution","fps"} and a.get("resolution","640x480") in ("320x240","640x480","1280x720") and a.get("fps",15) in (10,15,24,30),
+        {"device", "seconds", "analysis"}
+        <= a.keys()
+        <= {"device", "seconds", "analysis", "resolution", "fps"}
+        and a.get("resolution", "640x480") in ("320x240", "640x480", "1280x720")
+        and a.get("fps", 15) in (10, 15, 24, 30),
         "expected device, seconds and analysis",
     )
     require(type(a["device"]) is int and 0 <= a["device"] <= 31, "invalid camera index")
@@ -29,22 +33,22 @@ def validate_args(op, a):
     )
     require(
         isinstance(a["analysis"], list)
-        and set(a["analysis"]) <= {"motion", "faces", "brightness"},
+        and set(a["analysis"]) <= {"motion", "faces", "brightness", "people", "qr"},
         "unknown local analysis",
     )
 
 
-def _reader(index, out, done,resolution,fps):
+def _reader(index, out, done, resolution, fps):
     import cv2
 
     cam = cv2.VideoCapture(index)
     try:
         if not cam.isOpened():
             raise ValueError(f"Kamera {index} açılamadı; aygıt ve izinleri denetleyin")
-        width,height=map(int,resolution.split("x"))
-        cam.set(cv2.CAP_PROP_FPS,fps)
-        cam.set(cv2.CAP_PROP_FRAME_WIDTH,width)
-        cam.set(cv2.CAP_PROP_FRAME_HEIGHT,height)
+        width, height = map(int, resolution.split("x"))
+        cam.set(cv2.CAP_PROP_FPS, fps)
+        cam.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+        cam.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         while not done.is_set():
             ok, frame = cam.read()
             if not ok:
@@ -116,13 +120,15 @@ def inventory(a, check):
     return {"devices": results}
 
 
-def frames(index, seconds, check,resolution="640x480",fps=15):
+def frames(index, seconds, check, resolution="640x480", fps=15):
     import cv2  # Check installation before starting a device process.
 
     ctx = mp.get_context("spawn")
     out = ctx.Queue(2)
     done = ctx.Event()
-    proc = ctx.Process(target=_reader, args=(index, out, done,resolution,fps), daemon=True)
+    proc = ctx.Process(
+        target=_reader, args=(index, out, done, resolution, fps), daemon=True
+    )
     deadline = time.monotonic() + seconds
     proc.start()
     try:
@@ -147,7 +153,7 @@ def frames(index, seconds, check,resolution="640x480",fps=15):
         out.close()
 
 
-def analyze(frame, previous, modes, cascade):
+def analyze(frame, previous, modes, cascade, people=None, qr=None):
     import cv2
 
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
@@ -165,6 +171,16 @@ def analyze(frame, previous, modes, cascade):
         data["face_boxes"] = [[int(v) for v in box] for box in faces[:16]]
         for x, y, w, h in data["face_boxes"]:
             cv2.rectangle(frame, (x, y), (x + w, y + h), (245, 205, 25), 2)
+    if "people" in modes:
+        boxes = people.detectMultiScale(gray, 1.12, 4, minSize=(18, 40))
+        data["person_boxes"] = [[int(v) for v in row] for row in boxes[:12]]
+        for x, y, w, h in data["person_boxes"]:
+            cv2.rectangle(frame, (x, y), (x + w, y + h), (80, 220, 80), 2)
+    if "qr" in modes:
+        success, corners = qr.detect(gray)
+        data["qr_corners"] = corners.astype(int).tolist() if success else []
+        if success:
+            cv2.polylines(frame, corners.astype("int32"), True, (200, 120, 30), 2)
     return gray, data
 
 
@@ -187,11 +203,28 @@ def perform(p, op, a, check, emit):
             cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
         )
         require(not cascade.empty(), "OpenCV face cascade unavailable")
+    people = None
+    qr = None
+    if "people" in a["analysis"]:
+        people = cv2.CascadeClassifier(
+            cv2.data.haarcascades + "haarcascade_fullbody.xml"
+        )
+        require(not people.empty(), "OpenCV full-body cascade unavailable")
+    if "qr" in a["analysis"]:
+        qr = cv2.QRCodeDetector()
     gray = None
     seen = 0
-    with closing(frames(a["device"], a["seconds"], check,a.get("resolution","640x480"),a.get("fps",15))) as stream:
+    with closing(
+        frames(
+            a["device"],
+            a["seconds"],
+            check,
+            a.get("resolution", "640x480"),
+            a.get("fps", 15),
+        )
+    ) as stream:
         for frame in stream:
-            gray, result = analyze(frame, gray, a["analysis"], cascade)
+            gray, result = analyze(frame, gray, a["analysis"], cascade, people, qr)
             seen += 1
             preview(emit, frame)
     return {"frames": seen, "last_observation": result, "device": a["device"]}

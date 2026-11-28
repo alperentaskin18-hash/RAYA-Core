@@ -5,3 +5,4 @@ D: Plan bilingual film prompts and render validated multi-scene procedural proje
 E: Verify new-profile restores, manage skill versions, quiet notifications and render pressure — focused tests passed.
 Integrate timeline editor, notifications, approved OCR data, conditional workflows and team budgets — focused tests passed.
 Connect approved memory interchange, attachment analysis and contextual output destinations — focused tests passed.
+Verify integrated desktop, creative, storage and recovery workflows with acceptance evidence — focused tests passed.

@@ -97,11 +97,18 @@ def tick(p, now=None, ram=None):
                 rule["at"] += ((now - rule["at"]) // step + 1) * step
             else:
                 rule["enabled"] = False
-            hours=p.get("quiet_hours","active",{})
-            h=time.localtime(now).tm_hour
-            start,end=hours.get("start",0),hours.get("end",0)
-            muted=start<=h<end if start<=end else h>=start or h<end
-            msg = dict(time=now, rule=key, message=rule["message"],category=rule["kind"],read=False,quiet=muted)
+            hours = p.get("quiet_hours", "active", {})
+            h = time.localtime(now).tm_hour
+            start, end = hours.get("start", 0), hours.get("end", 0)
+            muted = start <= h < end if start <= end else h >= start or h < end
+            msg = dict(
+                time=now,
+                rule=key,
+                message=rule["message"],
+                category=rule["kind"],
+                read=False,
+                quiet=muted,
+            )
             p.put("notifications", uuid4().hex, msg)
             delivered.append(msg)
             p.put("schedules", key, rule)

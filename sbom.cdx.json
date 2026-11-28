@@ -429,6 +429,70 @@
       "description": "External executable. License varies by build and codec configuration.",
       "scope": "optional",
       "bom-ref": "ffmpeg"
+    },
+    {
+      "type": "library",
+      "bom-ref": "mediapipe",
+      "name": "MediaPipe Tasks",
+      "scope": "optional",
+      "description": "Operator-supplied optional landmark runtime. The separately supplied model has its own license.",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "poppler",
+      "name": "pdftoppm",
+      "scope": "optional",
+      "description": "Externally installed Poppler command for local page rasterization.",
+      "licenses": [
+        {
+          "expression": "GPL-2.0-or-later"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "tkdnd",
+      "name": "TkDND",
+      "scope": "optional",
+      "description": "Optional operator-supplied Tk drop integration; consult the installed distribution notices."
+    },
+    {
+      "type": "data",
+      "bom-ref": "tessdata-fast-tr",
+      "name": "tessdata_fast tur.traineddata",
+      "scope": "optional",
+      "description": "Optional Turkish OCR data downloaded individually with approval.",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "version": "87416418657359cb625c412a48b6e1d6d41c29bd",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "gyan-full-8.1.1",
+      "name": "Gyan FFmpeg Windows full build",
+      "scope": "optional",
+      "description": "Externally distributed portable build. The original archive includes upstream build terms and notices.",
+      "version": "8.1.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "49b28c5f16addd40239a66949973458769b7056fb7752c30ac0d53389d09a552"
+        }
+      ]
     }
   ],
   "dependencies": [
@@ -455,7 +519,12 @@
         "opencv-python-headless",
         "python-xlib",
         "tesseract",
-        "ffmpeg"
+        "ffmpeg",
+        "mediapipe",
+        "poppler",
+        "tkdnd",
+        "tessdata-fast-tr",
+        "gyan-full-8.1.1"
       ]
     },
     {
