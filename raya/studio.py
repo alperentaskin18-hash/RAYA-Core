@@ -8,6 +8,11 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    **{op:("context",["profile.write"],args) for op,args in {
+        "memory-save":{"name":"project","text":"Proje bağlamı","category":"project","days":30},
+        "memory-delete":{"name":"project"}, "conversation-select":{"name":"general"},
+        "experience-save":{"name":"approach","request":"receipt","note":"Doğrulanmış yöntem"},
+        "experience-delete":{"name":"approach"}}.items()},
     **{op:("files",[perm],{"location":"desktop","source":"notes.txt","name":"notes.txt","version":[0,0,0,0]}) for op,perm in (("file-import","file.import"),("file-copy","file.export"))},
     "cinema": (
         "cinema",
@@ -207,6 +212,9 @@ def epoch(p):
 
 def plan(p, op, a):
     validate(op, a)
+    if op in ("memory-save","experience-save"):
+        from .reactor.services import protected
+        require(not protected(p,a),"Protected content")
     require(not any(vault.contains(a, s) for s in vault.values(p)), "protected value")
     return propose(p, "studio", op, a, digest(epoch(p)), CATALOG[op][1])
 

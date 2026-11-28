@@ -40,3 +40,26 @@ class Ultimate(unittest.TestCase):
             self.act(r)
             self.assertEqual((self.p.directory/"imports"/src.name).read_text(),"changed")
             with self.assertRaises(ValueError):files.filename("../test.txt")
+
+    def test_memory_expiry_delete_search_and_receipt(self):
+        from raya.context import search
+        data=dict(name="atlas",text="blue mountain",category="project",days=1)
+        self.op("memory-save",data)
+        self.assertIn("atlas",search(self.p,"mount"))
+        self.assertNotIn("blue mountain",str(self.p.all("requests")))
+        with patch("time.time",return_value=10**11):self.assertFalse(search(self.p,"blue"))
+        self.op("memory-delete",{"name":"atlas"})
+        self.assertEqual(search(self.p,"blue"),{})
+        with self.assertRaises(ValueError):studio.plan(self.p,"memory-save",dict(data,text="password=private"))
+
+    def test_chat_context_isolation_and_policy(self):
+        from raya import context
+        self.op("conversation-select",{"name":"team"})
+        with self.p.transaction():
+            self.p.put("pending_chat","token",{"thread":"team","user":"first question"})
+            context.finish(self.p,{"request_id":"token","state":"completed","result":{"text":"red moon"}})
+        self.assertEqual(context.history(self.p,"moon")["team"][0]["user"],"first question")
+        other=Profile(self.home/"other")
+        try:self.assertEqual(context.history(other,"moon"),{})
+        finally:other.db.close()
+        with self.assertRaises(ValueError):context.prepare(self.p,"next")

@@ -1,1 +1,2 @@
 A: Connect bilingual commands, reviewed file transfer and embedded capability forms — focused tests passed.
+B: Add approved memory, context-aware conversations, specialist requests and receipt-based experience — focused tests passed.

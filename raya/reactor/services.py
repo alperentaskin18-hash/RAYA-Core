@@ -211,9 +211,8 @@ def command(p, text):
         "AI Merkezi üzerinden sıfır maliyet politikasını etkinleştirin.",
     )
     try:
-        return engine.prepare(
-            p, {"prompt": args if cmd == "/akış" else text, "stream": cmd == "/akış"}
-        )
+        from ..context import prepare
+        return prepare(p,args if cmd=="/akış" else text,stream=cmd=="/akış")
     except ValueError as exc:
         raise ValueError(
             f"AI Merkezi: rota, keşif, kota ve ücretsiz kullanım kanıtını kontrol edin. {exc}"

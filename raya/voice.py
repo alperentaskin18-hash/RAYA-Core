@@ -185,6 +185,14 @@ def propose_turn(profile, transcript, history):
     for prefix in ("copy ", "panoya kopyala "):
         if transcript.casefold().startswith(prefix):
             return desktop.plan(profile, "copy", {"text": transcript[len(prefix) :]})
+    from .intents import interpret
+    intent=interpret(profile,transcript)
+    if intent is not None:
+        require(isinstance(intent,dict) and intent.get("state")=="pending","Komutu metin panelinde netleştirin")
+        return intent
+    if profile.get("chat_settings","active"):
+        from .context import prepare
+        return prepare(profile,transcript)
     prompt = json.dumps(
         {"conversation": list(history)[-4:], "user": transcript}, ensure_ascii=False
     )

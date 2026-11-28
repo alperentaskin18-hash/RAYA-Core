@@ -7,6 +7,20 @@ from . import studio
 def interpret(p,text,now=None):
     raw=text.strip()
     lower=raw.lower().replace("i\u0307","i")
+    from . import context
+    for prefix,fn in (("hafıza ara",context.search),("search memory",context.search),("sohbet ara",context.history),("model ara",context.catalogue)):
+        if lower==prefix or lower.startswith(prefix+" "):return fn(p,raw[len(prefix):].strip())
+    if lower in ("işlem geçmişi","operation history"):return context.outcomes(p)
+    if lower in ("öğrenilenler","saved approaches"):return p.all("experience")
+    if lower.startswith(("hatırla:","remember:")):
+        fact=raw.split(":",1)[1].strip()
+        return studio.plan(p,"memory-save",dict(name="fact-"+uuid4().hex[:8],text=fact,category="fact",days=0))
+    if lower.startswith(("sohbet aç ","open conversation ")):
+        return studio.plan(p,"conversation-select",dict(name=raw.split()[-1]))
+    if lower.startswith(("uzman ","specialist ")):
+        role,sep,ask=raw.split(maxsplit=1)[1].partition(":")
+        if not sep:return {"clarification":"Uzman ve soru belirtin","roles":context.ROLES}
+        return context.prepare(p,ask.strip(),role=role.strip())
     chart=re.fullmatch(r"(?:grafik(?: oluştur| çiz)?|(?:create (?:a )?)?chart(?: from these numbers)?)\s*[: ]\s*([-+\d.,;\s]+)",lower)
     if chart:
         values=[float(n) for n in re.split(r"[,;\s]+",chart[1].strip()) if n]
