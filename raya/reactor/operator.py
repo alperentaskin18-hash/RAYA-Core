@@ -26,6 +26,12 @@ def execute(directory, ident, fingerprint, allow, out, stopping):
                 except queue.Full:
                     continue
 
+        def preview(image):
+            image=image.copy()
+            image.thumbnail((480,320))
+            if not stopping.is_set() and out.qsize()<2:
+                out.put_nowait(("frame",image))
+        emit.preview=preview
         with p.transaction():
             result = services.review(
                 p, ident, fingerprint, allow and not stopping.is_set(), emit, stop=stopping
@@ -215,7 +221,19 @@ class Operator:
                 kind, value = self.output.get_nowait()
             except queue.Empty:
                 break
-            if kind == "delta":
+            if kind == "frame":
+                from PIL import ImageTk
+                panel=self.a.root.children.get("studio_preview")
+                if panel is None:
+                    panel=tk.Toplevel(self.a.root,name="studio_preview")
+                    panel.title("Yerel önizleme")
+                    ttk.Label(panel,name="image").pack()
+                    ttk.Button(panel,text="Durdur",command=self.cancel_active).pack()
+                    panel.protocol("WM_DELETE_WINDOW",lambda:(self.cancel_active(),panel.destroy()))
+                label=panel.children["image"]
+                label.image=ImageTk.PhotoImage(value,master=panel)
+                label.configure(image=label.image)
+            elif kind == "delta":
                 self.show(value, True)
             elif kind == "error":
                 self.error(value)

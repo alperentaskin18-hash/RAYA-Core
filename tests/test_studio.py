@@ -30,3 +30,9 @@ class Studio(unittest.TestCase):
         req=self.proposal("workspace",spec)
         with self.p.transaction():studio.halt(self.p)
         self.assertEqual(self.accept(req)["state"],"denied")
+
+    def test_computer_scopes(self):
+        r=self.proposal("ocr",{"monitor":1,"box":[0,0,40,40]})
+        self.assertIn("screen.read",r["permissions"])
+        with self.assertRaises(ValueError):self.proposal("input",{"action":"shell"})
+        with self.assertRaises(ValueError):self.proposal("screen",{"monitor":1,"box":[0,0,5000,5000]})

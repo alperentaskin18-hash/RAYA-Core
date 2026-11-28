@@ -9,6 +9,10 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    "displays": ("computer",["desktop.inspect"],{}),
+    "screen": ("computer",["screen.read"],{"monitor":1,"box":[0,0,640,360]}),
+    "ocr": ("computer",["screen.read","ocr.local"],{"monitor":1,"box":[0,0,640,360]}),
+    "input": ("computer",["screen.read","desktop.input"],{"window":"Exact window title","action":"move","x":40,"y":40}),
     "workspace": ("studio", ["profile.write"], {"name":"project","components":[
         {"kind":"panel","label":"Proje özeti","value":"Yerel çalışma alanı"},
         {"kind":"chart","label":"Ölçümler","value":[2,5,3]},

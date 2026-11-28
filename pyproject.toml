@@ -12,6 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 
 [project.optional-dependencies]
+studio = ["mss>=10,<11", "pynput>=1.7,<2", "opencv-python-headless>=4.10,<5"]
 images = ["Pillow==13.0.0"]
 voice = ["sounddevice==0.5.6", "pocketsphinx==5.0.4", "vosk==0.3.45"]
 
