@@ -7,6 +7,16 @@ from . import studio
 def interpret(p,text,now=None):
     raw=text.strip()
     lower=raw.lower().replace("i\u0307","i")
+    if any(w in lower for w in ("video","film","animation","animasyon")):
+        from .film import parse
+        cfg=parse(raw)
+        if cfg:return studio.plan(p,"project-save",cfg)
+        if lower.startswith(("create ","oluştur ","make ")) or "oluştur" in lower:
+            return {"clarification":"Çevrimdışı konular: uzay / çöp adam, gelgit / dikey, fırtına / sinematik. Konuyu ve süreyi seçin."}
+    if lower.startswith(("render project ","projeyi üret ")):
+        project=p.get("film_projects",raw.split()[-1])
+        if not project:return {"clarification":"Kayıtlı proje adı gerekli"}
+        return studio.plan(p,"project-render",project)
     from . import context
     for prefix,fn in (("hafıza ara",context.search),("search memory",context.search),("sohbet ara",context.history),("model ara",context.catalogue)):
         if lower==prefix or lower.startswith(prefix+" "):return fn(p,raw[len(prefix):].strip())

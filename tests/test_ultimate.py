@@ -77,3 +77,14 @@ class Ultimate(unittest.TestCase):
         from raya.voice import propose_turn
         with self.p.transaction():r=propose_turn(self.p,"Grafik çiz: 5, 8",[])
         self.assertEqual(r["state"],"pending");self.act(r)
+
+    def test_bilingual_story_and_snapshot(self):
+        from raya.film import parse,preview
+        for text,theme in (("60 saniyelik uzay çöp adam filmi oluştur","space"),("Create a 60-second vertical video about tides","tides"),("Create a 12-second cinematic video about a storm","storm")):
+            cfg=parse(text);studio.validate("project-save",cfg);self.assertEqual(cfg["theme"],theme)
+            self.assertNotEqual(preview(cfg,0).tobytes(),preview(cfg,3).tobytes())
+        self.assertIsNone(parse("Create a 60-second video about cats"))
+        with self.p.transaction():r=command(self.p,"Create a 60-second stickman video about space and save it to my desktop.")
+        self.act(r)
+        with self.p.transaction():r=command(self.p,"Render project moon-relay")
+        self.assertEqual(r["content"]["destination"],"desktop")

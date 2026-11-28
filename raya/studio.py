@@ -8,6 +8,7 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    "project-save":("film",["profile.write"],{}),"project-render":("film",["local.render","profile.export"],{}),
     "document-ocr":("document_ocr",["profile.media","ocr.local"],{"file":"page.png","language":"eng","rotation":0}),
     **{op:("context",["profile.write"],args) for op,args in {
         "memory-save":{"name":"project","text":"Proje bağlamı","category":"project","days":30},
@@ -141,6 +142,9 @@ CATALOG = {
 
 def example(op):
     cfg = dict(CATALOG[op][2])
+    if op in ("project-save","project-render"):
+        from .film import template
+        return template("space")
     if op == "shorts":
         from .shorts import STORY
 
