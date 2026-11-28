@@ -1,2 +1,3 @@
 D09 — Profile workspaces, typed components and REACTOR dialogs. Focused suite passed.
 D10 — Reviewed monitor regions, local OCR and bounded foreground input. Focused suite passed.
+D11 — Bounded camera preview and local motion, face and brightness analysis. Focused suite passed.

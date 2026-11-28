@@ -36,3 +36,11 @@ class Studio(unittest.TestCase):
         self.assertIn("screen.read",r["permissions"])
         with self.assertRaises(ValueError):self.proposal("input",{"action":"shell"})
         with self.assertRaises(ValueError):self.proposal("screen",{"monitor":1,"box":[0,0,5000,5000]})
+
+    def test_camera_consent(self):
+        spec=studio.CATALOG["camera"][2]
+        r=self.proposal("camera",spec)
+        self.assertEqual(r["state"],"pending")
+        with self.p.transaction():studio.cancel(self.p,r["id"])
+        with self.assertRaises(ValueError):self.accept(r)
+        with self.assertRaises(ValueError):self.proposal("camera",dict(spec,analysis=["upload"]))

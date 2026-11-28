@@ -9,6 +9,7 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    "camera": ("camera",["camera.read","vision.local"],{"device":0,"seconds":15,"analysis":["motion","faces"]}),
     "displays": ("computer",["desktop.inspect"],{}),
     "screen": ("computer",["screen.read"],{"monitor":1,"box":[0,0,640,360]}),
     "ocr": ("computer",["screen.read","ocr.local"],{"monitor":1,"box":[0,0,640,360]}),
