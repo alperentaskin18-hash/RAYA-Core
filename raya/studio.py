@@ -35,6 +35,7 @@ CATALOG = {
     },
     "evolution-capabilities": ("evolution", ["profile.inspect"], {}),
     "worker-recover": ("worker_health", ["worker.recover"], {"request": "id"}),
+    "gemini-live-catalog": ("intelligence", ["network.catalog"], {"route": "gemini"}),
     "omni-account-check": ("intelligence", ["network.quota"], {"route": "omni"}),
     "official-doc": (
         "evolution_support",

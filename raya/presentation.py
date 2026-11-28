@@ -1,6 +1,5 @@
 """Human-readable local results, with structured technical data left available."""
 
-import json
 from pathlib import Path
 
 WORDS = {
@@ -72,6 +71,8 @@ def preview(app, req):
         or protected(app.profile, result)
     ):
         return
+    if "file" in result and "sha256" in result:
+        artifact_card(app, req)
     if req["destination"] == "workspace":
         if (
             app.profile.get("workspace_revision", result["workspace"])
@@ -105,7 +106,7 @@ def preview(app, req):
 def center(app, body):
     from tkinter import ttk
     import tkinter as tk
-    from . import evolution, studio
+    from . import evolution
     from .studio_hud import review
 
     p = app.profile
@@ -173,3 +174,63 @@ def center(app, body):
             dict(level=level.get(), repair_catalog=automatic.get()),
         ),
     ).pack(side="left")
+
+
+def artifact_card(app, req):
+    from tkinter import ttk, filedialog
+    from PIL import ImageTk
+    from . import files, dialogs
+
+    result = req["result"]
+    src = files.directory(app.profile, "exports") / files.filename(result["file"])
+    parent = app.operator.window
+    if parent is None or not parent.winfo_exists():
+        return
+    old = parent.children.get("artifact")
+    if old:
+        old.destroy()
+    box = ttk.Frame(parent, name="artifact")
+    box.pack(fill="x")
+    ttk.Label(
+        box,
+        text=f"{src.name} · {src.suffix[1:].upper()} · {result.get('bytes', src.stat().st_size):,} B\n{src}",
+        wraplength=650,
+    ).pack(side="left")
+    if req["destination"] == "project-render":
+        from .film import preview, load_overlay
+
+        im = preview(req["content"], 0, load_overlay(app.profile, req["content"]))
+        im.thumbnail((144, 90))
+        pic = ttk.Label(box)
+        pic.image = ImageTk.PhotoImage(im, master=pic)
+        pic.configure(image=pic.image)
+        pic.pack(side="left")
+
+    def save():
+        target = filedialog.asksaveasfilename(parent=parent, initialfile=src.name)
+        if not target:
+            return
+        path = Path(target)
+        try:
+            replace = path.exists()
+            if replace and not dialogs.askyesno(
+                "Üzerine yaz", str(path), parent=parent
+            ):
+                return
+            with app.profile.transaction():
+                location = files.pick_directory(app.profile, path.parent)
+                proposal = files.proposal(
+                    app.profile,
+                    "file-copy",
+                    location,
+                    src.name,
+                    path.name,
+                    replace,
+                    source_sha256=result["sha256"],
+                )
+            app.operator.track(proposal)
+            app.operator.inspect(proposal["id"])
+        except (ValueError, OSError) as exc:
+            app.operator.error(exc)
+
+    ttk.Button(box, text="Farklı kaydet…", command=save).pack(side="right")

@@ -286,7 +286,7 @@ class EvolutionTests(unittest.TestCase):
                 command(self.p, "Hafızamla sor: Türkçe | Hangi dil?")
 
     def test_omniroute_quota_scope_never_proves_cost(self):
-        from raya import intelligence, engine, cloud
+        from raya import engine, cloud
 
         with self.p.transaction():
             engine.configure(
@@ -338,8 +338,6 @@ class EvolutionTests(unittest.TestCase):
             intelligence.image_content(self.p, ref)
 
     def test_release_and_research_denials(self):
-        from raya import evolution_support
-
         with self.assertRaises(ValueError):
             studio.plan(self.p, "official-doc", dict(topic="http://localhost"))
         self.assertEqual(
@@ -350,3 +348,48 @@ class EvolutionTests(unittest.TestCase):
             "failed",
         )
         self.assertIsNone(self.p.get("release_preview", "active"))
+
+    def test_scheduled_backup_review_coalesces_without_export(self):
+        from raya import scheduler
+
+        args = dict(
+            studio.example("schedule"),
+            kind="backup-review",
+            name="backup-review",
+            at=100,
+            interval=86400,
+        )
+        self.assertEqual(self.op("schedule", args)["state"], "completed")
+        scheduler.tick(self.p, 100)
+        key = self.p.get("schedules", "backup-review")["last_request"]
+        scheduler.tick(self.p, 172900)
+        self.assertEqual(self.p.get("schedules", "backup-review")["last_request"], key)
+        self.assertFalse(list((self.p.directory / "exports").glob("*.txt")))
+        r = self.p.get("requests", key)
+        self.assertEqual(r["state"], "pending")
+        with self.p.transaction():
+            self.assertEqual(
+                decide(self.p, key, r["digest"], True)["state"], "completed"
+            )
+        scheduler.tick(self.p, 259300)
+        self.assertNotEqual(
+            self.p.get("schedules", "backup-review")["last_request"], key
+        )
+
+    def test_revoked_release_and_live_pool_refuse_before_io(self):
+        from raya import cloud
+
+        self.op("evolution-config", dict(level=4, repair_catalog=False))
+        with self.p.transaction():
+            studio.halt(self.p)
+        with patch("raya.development.git", side_effect=AssertionError):
+            self.assertEqual(
+                self.op("update-stage", dict(base="a" * 40, commit="a" * 40))["state"],
+                "failed",
+            )
+        with patch.object(cloud, "google_unbilled", side_effect=AssertionError):
+            with self.assertRaises(ValueError):
+                cloud.reserve(
+                    self.p, "stale", {"provider": "gemini"}, {}, 100, "stale", live=True
+                )
+        self.assertFalse(self.p.all("cloud_reservations"))

@@ -27,7 +27,8 @@ def validate_args(op, a):
         )
         text_field(a["message"], "notification", 160)
         require(
-            a["kind"] in ("reminder", "deadline", "ram", "task-verified"),
+            a["kind"]
+            in ("reminder", "deadline", "ram", "task-verified", "backup-review"),
             "invalid trigger",
         )
         require(
@@ -39,6 +40,11 @@ def validate_args(op, a):
             and (a["interval"] == 0 or 10 <= a["interval"] <= 31_536_000),
             "invalid recurrence",
         )
+        if a["kind"] == "backup-review":
+            require(
+                a["interval"] >= 86400 and a["name"] == "backup-review",
+                "Only one daily or slower backup review is supported",
+            )
         require(
             type(a["threshold"]) is int and 1 <= a["threshold"] <= 100,
             "invalid resource threshold",
@@ -130,6 +136,20 @@ def tick(p, now=None, ram=None):
                 read=False,
                 quiet=muted,
             )
+            if rule["kind"] == "backup-review":
+                from . import studio
+
+                pending = p.get("requests", rule.get("last_request", ""), {})
+                if pending.get("state") not in ("pending", "in_progress"):
+                    proposal = studio.plan(
+                        p,
+                        "backup-create-export",
+                        {"name": "snapshot-" + uuid4().hex[:12]},
+                    )
+                    rule["last_request"] = proposal["id"]
+                msg["message"] = (
+                    "Yedekleme için onay bekleniyor · " + rule["last_request"]
+                )
             p.put("notifications", uuid4().hex, msg)
             delivered.append(msg)
             p.put("schedules", key, rule)
@@ -159,7 +179,21 @@ class Scheduler:
                         from .evolution import tick as health_tick
 
                         next_health = time.monotonic() + 60
-                        next_health = time.monotonic() + health_tick(p)
+                        try:
+                            next_health = time.monotonic() + health_tick(p)
+                        except (ValueError, OSError) as exc:
+                            from .evolution import record_error
+
+                            with p.transaction():
+                                record_error(
+                                    p,
+                                    {
+                                        "operation": "studio",
+                                        "destination": "evolution-health",
+                                        "request_id": "hud-health-tick",
+                                    },
+                                    exc,
+                                )
                     for msg in tick(p):
                         if not msg.get("quiet") and not self.messages.full():
                             self.messages.put_nowait(msg["message"])

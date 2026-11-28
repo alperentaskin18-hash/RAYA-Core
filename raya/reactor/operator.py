@@ -172,7 +172,34 @@ class Operator:
         dlg.title("İstek incelemesi")
         view = tk.Text(dlg, width=86, height=24, wrap="word")
         view.pack(fill="both", expand=True)
-        view.insert("1.0", json.dumps(req, ensure_ascii=False, indent=2))
+        from ..presentation import describe
+
+        # Keep the exact reviewed payload and digest available in both views.
+        view.insert(
+            "1.0",
+            describe(
+                {
+                    k: req[k]
+                    for k in (
+                        "operation",
+                        "destination",
+                        "permissions",
+                        "request_id",
+                        "digest",
+                    )
+                }
+            )
+            + "\n\n"
+            + json.dumps(req["content"], ensure_ascii=False, indent=2),
+        )
+
+        def raw():
+            view.configure(state="normal")
+            view.delete("1.0", "end")
+            view.insert("1.0", json.dumps(req, ensure_ascii=False, indent=2))
+            view.configure(state="disabled")
+
+        ttk.Button(dlg, text="Teknik ayrıntılar", command=raw).pack()
         view.configure(state="disabled")
 
         def choose(allow):

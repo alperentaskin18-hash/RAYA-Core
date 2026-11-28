@@ -189,6 +189,7 @@ def open_panel(app, initial):
             grid.pack(fill="both", expand=True)
             cards = (
                 ("Evrim merkezi", "evolution-health"),
+                ("Yedek al ve dışa aktar", "backup-create-export"),
                 ("Ekran ve OCR", "ocr"),
                 ("Kamera analizi", "camera"),
                 ("El hareketleri", "gesture"),
@@ -222,9 +223,54 @@ def open_panel(app, initial):
 
             center(app, body)
             return
+        if op == "backup-create-export":
+            from uuid import uuid4
+
+            ttk.Label(
+                body,
+                text="Çalışma alanları, filmler, hafıza ve seçili tercihler. Kasa, sağlayıcı anahtarları ve medya hariç.",
+            ).pack(anchor="w")
+            ttk.Label(
+                body, text="Hedef: " + str(app.profile.directory / "exports")
+            ).pack(anchor="w")
+            ttk.Button(
+                body,
+                text="Yeni yedeği oluştur ve dışa aktar",
+                command=lambda: review(
+                    app, op, dict(name="snapshot-" + uuid4().hex[:12])
+                ),
+            ).pack(anchor="w")
+            from time import time
+
+            def schedule_backup():
+                review(
+                    app,
+                    "schedule",
+                    dict(
+                        studio.example("schedule"),
+                        kind="backup-review",
+                        name="backup-review",
+                        at=int(time()) + 86400,
+                        interval=86400,
+                        message="Yedekleme incelemesi",
+                    ),
+                )
+
+            ttk.Button(
+                body,
+                text="Her gün yedekleme onayı iste (HUD açıkken)",
+                command=schedule_backup,
+            ).pack(anchor="w")
+            ttk.Button(
+                body,
+                text="Yedekleme zamanlamasını kaldır",
+                command=lambda: review(
+                    app, "schedule-remove", dict(name="backup-review")
+                ),
+            ).pack(anchor="w")
+            return
         if op == "schedule":
             from datetime import date, datetime, timedelta
-            from .intents import interpret
 
             phrase = tk.StringVar(body, value="1 dakika sonra hatırlat: Hatırlatma")
             ttk.Label(body, text="Ne zaman ve ne hatırlatayım?").pack(anchor="w")

@@ -1,13 +1,11 @@
 """User-reviewed read-only documentation retrieval and release candidate staging."""
 
 import hashlib
-import json
 import re
-import shutil
 import tempfile
 import urllib.request
 from pathlib import Path
-from .core import require, identifier
+from .core import require
 from .storage import child
 from .learning import NoRedirect
 
@@ -80,6 +78,13 @@ def perform(p, op, a, check, emit):
                 p.put("release_preview", "active", dict(commit=stage["previous"]))
             evolution.event(p, "release-preview", dict(state="rolled_back"))
         return dict(state="rolled_back")
+    from .studio import epoch
+
+    cfg = p.get("evolution", "config", {})
+    require(
+        cfg.get("level", 1) >= 4 and cfg.get("epoch") == epoch(p),
+        "Release preparation requires reviewed level 4",
+    )
     head = git(repo, "rev-parse", "HEAD").decode().strip()
     require(head == a["base"], "Running checkout changed")
     git(repo, "merge-base", "--is-ancestor", head, a["commit"])

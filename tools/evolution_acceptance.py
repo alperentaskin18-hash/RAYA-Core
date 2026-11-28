@@ -30,8 +30,6 @@ def done(p, op, args):
 
 
 def source(p, folder):
-    from raya.evolution import report
-
     repo = folder / "disposable"
     repo.mkdir()
     target = repo / "development_targets" / "percent.py"
@@ -274,10 +272,39 @@ def spoken_task(p):
     )
 
 
+def staging(p, folder):
+    from raya import engine
+
+    head = dev.git(ROOT, "rev-parse", "HEAD").decode().strip()
+    done(p, "evolution-config", dict(level=4, repair_catalog=False))
+    stage = done(p, "update-stage", dict(base=head, commit=head))
+    assert p.get("release_preview", "active")["sha256"] == stage["sha256"]
+    rollback = done(p, "update-rollback", {})
+    assert not p.get("release_preview", "active")
+    with p.transaction():
+        engine.configure(p, {"offline": False})
+    doc = done(p, "official-doc", {"topic": "openai"})
+    return dict(
+        release_stage=stage,
+        rollback=rollback,
+        reference={k: doc[k] for k in ("url", "sha256", "bytes", "kind")},
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "case", choices=["source", "ocr", "speech", "spoken", "films", "hud"]
+        "case",
+        choices=[
+            "source",
+            "ocr",
+            "speech",
+            "spoken",
+            "films",
+            "hud",
+            "staging",
+            "live-fixture",
+        ],
     )
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
@@ -303,8 +330,14 @@ def main():
         folder = Path(tmp)
         p = Profile(folder / "profile")
         try:
+            from evolution_live_fixture import exercise
+
             result = (
-                speech()
+                exercise(p)
+                if args.case == "live-fixture"
+                else staging(p, folder)
+                if args.case == "staging"
+                else speech()
                 if args.case == "speech"
                 else spoken_task(p)
                 if args.case == "spoken"

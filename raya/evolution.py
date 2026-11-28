@@ -1,6 +1,5 @@
 """Profile-local observations, fault knowledge and reversible cache maintenance."""
 
-import importlib.util
 import platform
 import shutil
 import time
@@ -512,7 +511,7 @@ def capabilities(p):
             eligible_now=not engine.config(p)["offline"]
             and cloud.eligible(p, name, route, {"max_output_tokens": 1}),
             spending=cloud.classification(p, name, route),
-            tested_inference=last.get("samples", 0) > last.get("failures", 0),
+            tested_inference=last.get("tested_inference", False),
             health=last.get("state", "unknown"),
         )
     return dict(operations=result, routes=routes)

@@ -15,8 +15,71 @@ def validate_args(op, a):
 
 def perform(p, op, a, check, emit):
     route = engine.config(p)["routes"].get(a["route"])
+    if op == "gemini-live-catalog":
+        import http.client, json, time
+
+        require(
+            route and route["provider"] == "gemini" and not engine.config(p)["offline"],
+            "Choose an online Gemini route",
+        )
+        key = engine.credential(p, "gemini", route)
+        require(key, "Gemini credential required")
+        conn = http.client.HTTPSConnection(
+            "generativelanguage.googleapis.com", timeout=5
+        )
+        models = []
+        page = ""
+        try:
+            for _ in range(8):
+                check()
+                conn.request(
+                    "GET",
+                    "/v1beta/models?" + urlencode(dict(pageSize=100, pageToken=page)),
+                    headers={"x-goog-api-key": key},
+                )
+                with conn.getresponse() as response:
+                    require(
+                        response.status == 200,
+                        f"Gemini Live catalog HTTP {response.status}",
+                    )
+                    raw = response.read(1048577)
+                    require(len(raw) <= 1048576, "Catalog page too large")
+                    data = json.loads(raw)
+                models.extend(
+                    m["name"][7:]
+                    for m in data.get("models", [])
+                    if isinstance(m, dict)
+                    and isinstance(m.get("name"), str)
+                    and m["name"].startswith("models/")
+                    and "bidiGenerateContent" in m.get("supportedGenerationMethods", [])
+                )
+                page = data.get("nextPageToken", "")
+                if not page:
+                    break
+                require(
+                    isinstance(page, str) and len(page) <= 2048, "Invalid catalog token"
+                )
+        finally:
+            conn.close()
+        with p.transaction():
+            p.put(
+                "gemini_live_models",
+                a["route"],
+                dict(
+                    binding=cloud.binding(route),
+                    credential=cloud.credential_stamp(p, route),
+                    time=int(time.time()),
+                    models=models,
+                ),
+            )
+        return dict(
+            models=models,
+            complete=not bool(page),
+            billing="requires account-specific verification",
+        )
     require(
         route
+        and not engine.config(p)["offline"]
         and route["provider"] == "omniroute"
         and route.get("account")
         and route.get("upstream"),

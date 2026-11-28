@@ -319,6 +319,7 @@ def prepare(profile, args):
     if "image" in args:
         from . import files
 
+        require(cloud.strict(profile), "Image disclosure requires strict admission")
         ref = args["image"]
         require(
             isinstance(ref, dict)
@@ -825,6 +826,8 @@ def execute(profile, token, content, approved_settings, emit=None):
                             + 0.25 * record["latency_ms"]
                         ),
                         "samples": previous.get("samples", 0) + 1,
+                        "tested_inference": record["state"] == "completed"
+                        or previous.get("tested_inference", False),
                         "failures": previous.get("failures", 0)
                         + int(record["state"] == "failed"),
                     },

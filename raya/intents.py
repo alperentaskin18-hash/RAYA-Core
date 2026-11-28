@@ -275,6 +275,16 @@ def interpret(p, text, now=None):
             ensure_ascii=False,
         )
         return context.prepare(p, prompt)
+    if lower.startswith(("mühendislik ekibi:", "engineering team:")):
+        from .teams import engineering_plan
+
+        return studio.plan(
+            p,
+            "team-create",
+            engineering_plan(
+                "team-" + uuid4().hex[:10], raw.partition(":")[2].strip(), 10000
+            ),
+        )
     if lower.startswith(("ekip adım ", "team step ")):
         from .teams import propose
 

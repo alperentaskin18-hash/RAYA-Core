@@ -1,11 +1,11 @@
 """An explicitly reviewed, time-limited Gemini Live session on fixed Google origins."""
 
 import asyncio
-import contextlib
 import http.client
 import json
 import queue
 import re
+import threading
 import time
 from uuid import uuid4
 from . import cloud, engine, voice
@@ -142,39 +142,23 @@ def perform(p, op, a, check, emit):
     route = engine.config(p)["routes"][alias]
     # Same verified credential/project/pool and quota controls as text inference.
     check()
-    evidence = cloud.google_unbilled(p, route)
+    from . import vault
+
     require(
-        evidence and evidence["unbilled"],
-        "Google anahtar sahipliği ve faturalandırılmayan proje kanıtı gerekli",
+        vault.read_secret(p, "google-billing-read"),
+        "Google billing read credential required",
     )
     model = native_model(p, route)
-    # Native Live models can be absent from the chat compatibility catalog.
     with p.transaction():
-        now = int(time.time())
-        rec = p.get("cloud_catalog", alias, {})
-        if (
-            rec.get("route") != cloud.binding(route)
-            or rec.get("key_binding") != cloud.credential_stamp(p, route)
-            or now - rec.get("time", 0) > cloud.FRESH
-        ):
-            rec = {"models": []}
-        models = [v for v in rec["models"] if v["id"] != route["model"]]
-        models.append(dict(id=route["model"], live=True))
         p.put(
-            "cloud_catalog",
+            "gemini_live_models",
             alias,
             dict(
-                rec,
-                models=models,
-                time=now,
-                state="ready",
-                route=cloud.binding(route),
-                key_binding=cloud.credential_stamp(p, route),
-                billing=evidence,
+                binding=cloud.binding(route),
+                credential=cloud.credential_stamp(p, route),
+                time=int(time.time()),
+                models=[model],
             ),
-        )
-        p.put(
-            "ai_health", digest(route), dict(state="ready", time=now, model_listed=True)
         )
     try:
         from google import genai
@@ -188,9 +172,12 @@ def perform(p, op, a, check, emit):
     started = time.monotonic()
     amount = a["seconds"] * 128 + 2048
     require(amount <= engine.config(p)["budget"], "Canlı oturum token bütçesini aşıyor")
-    cloud.reserve(p, alias, route, {"max_output_tokens": 1024}, amount, token)
+    cloud.reserve(
+        p, alias, route, {"max_output_tokens": 1024}, amount, token, live=True
+    )
     state = "failed"
     peak_tokens = 0
+    counts = {"input_bytes": 0, "output_bytes": 0, "interruptions": 0}
 
     async def session():
         gain = InputGain(cfg)
@@ -203,17 +190,19 @@ def perform(p, op, a, check, emit):
             if not muted and not status and not incoming.full():
                 incoming.put_nowait(bytes(indata))
 
+        audio_lock = threading.Lock()
         remainder = b""
 
         def play(outdata, frames, timing, status):
             nonlocal remainder
-            while len(remainder) < len(outdata):
-                try:
-                    remainder += playback.get_nowait()
-                except queue.Empty:
-                    break
-            outdata[:] = remainder[: len(outdata)].ljust(len(outdata), b"\0")
-            remainder = remainder[len(outdata) :]
+            with audio_lock:
+                while len(remainder) < len(outdata):
+                    try:
+                        remainder += playback.get_nowait()
+                    except queue.Empty:
+                        break
+                outdata[:] = remainder[: len(outdata)].ljust(len(outdata), b"\0")
+                remainder = remainder[len(outdata) :]
 
         options = types.LiveConnectConfig(
             response_modalities=["AUDIO"],
@@ -261,6 +250,14 @@ def perform(p, op, a, check, emit):
             else "Use English.",
         )
         key = engine.credential(p, "gemini", route)
+        import hashlib
+
+        require(
+            hashlib.sha256(key.encode()).hexdigest()
+            == p.get("gemini_live_models", alias)["credential"]
+            and binding(p, alias) == a["binding"],
+            "Live credential or devices changed",
+        )
         # Fixed base URL prevents SDK environment variables from redirecting this credential.
         async with genai.Client(
             api_key=key,
@@ -305,11 +302,15 @@ def perform(p, op, a, check, emit):
                                 await asyncio.sleep(0.01)
                                 continue
                             pcm, _ = gain.process(pcm)
+                            if getattr(emit, "muted", None) and emit.muted.is_set():
+                                continue
                             await live.send_realtime_input(
                                 audio=types.Blob(
                                     data=pcm, mime_type="audio/pcm;rate=16000"
                                 )
                             )
+
+                            counts["input_bytes"] += len(pcm)
 
                     async def receive():
                         nonlocal peak_tokens
@@ -353,15 +354,18 @@ def perform(p, op, a, check, emit):
                                     )
                                 msg = event.server_content
                                 if msg and msg.interrupted:
-                                    remainder = b""
-                                    while not playback.empty():
-                                        try:
-                                            playback.get_nowait()
-                                        except queue.Empty:
-                                            break
+                                    counts["interruptions"] += 1
+                                    with audio_lock:
+                                        remainder = b""
+                                        while not playback.empty():
+                                            try:
+                                                playback.get_nowait()
+                                            except queue.Empty:
+                                                break
                                     if emit:
                                         emit("Ses kesildi\n")
                                 if event.data:
+                                    counts["output_bytes"] += len(event.data)
                                     require(
                                         len(event.data) <= 262144
                                         and not playback.full(),
@@ -459,4 +463,5 @@ def perform(p, op, a, check, emit):
         route=alias,
         raw_audio_saved=False,
         peak_reported_tokens=peak_tokens or None,
+        **counts,
     )

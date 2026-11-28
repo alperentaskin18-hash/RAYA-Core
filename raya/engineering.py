@@ -28,8 +28,11 @@ def impact(p, repo, target, check):
         if old.get("sha") == sha:
             rows[path] = old
             continue
+        require(
+            int(dev.git(repo, "cat-file", "-s", sha)) < 1024**2,
+            "Source file exceeds analysis limit",
+        )
         raw = dev.git(repo, "cat-file", "blob", sha)
-        require(len(raw) < 1024**2, "Source file exceeds analysis limit")
         module = path[:-3].replace("/", ".")
         source = raw.decode()
         info = parse(source, module, module.rpartition(".")[0])
@@ -75,8 +78,13 @@ def perform(p, op, a, check, emit):
     if op == "engineering-impact":
         with p.transaction():
             return impact(p, Path(__file__).resolve().parents[1], a["target"], check)
-    level = p.get("evolution", "config", {}).get("level", 1)
-    require(level >= 3, "Isolated development requires reviewed autonomy level 3")
+    from .studio import epoch
+
+    cfg = p.get("evolution", "config", {})
+    require(
+        cfg.get("level", 1) >= 3 and cfg.get("epoch") == epoch(p),
+        "Isolated development requires reviewed autonomy level 3",
+    )
     t = p.get("dev_tasks", a["target"])
     require(
         t
@@ -105,15 +113,16 @@ def perform(p, op, a, check, emit):
         dev.test_candidate(
             p, t, json.dumps(dict(base_digest=digest(original), replacement=candidate))
         )
-        check()
+        with p.transaction():
+            check()
+            require(p.get("dev_tasks", t["id"])["phase"] == "testing", "Task stopped")
+            t["metrics"]["baseline_failed_inputs"] = [
+                v for v, b, e in zip(inputs, baseline, oracle) if b != e
+            ]
+            t["plan"] = "Known inclusive clamp bound; restricted input/output oracle"
+            event(p, "patch", dict(state="tested", task=t["id"], passed=len(inputs)))
+            return dev.save(p, t, "review")
     except BaseException:
         p.put("dev_tasks", t["id"], t)
         dev.cancel(p, t["id"], rollback=True)
         raise
-    with p.transaction():
-        t["metrics"]["baseline_failed_inputs"] = [
-            v for v, b, e in zip(inputs, baseline, oracle) if b != e
-        ]
-        t["plan"] = "Known inclusive clamp bound; restricted input/output oracle"
-        event(p, "patch", dict(state="tested", task=t["id"], passed=len(inputs)))
-        return dev.save(p, t, "review")

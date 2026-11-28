@@ -1,0 +1,18 @@
+{
+  "release_stage": {
+    "staged": "aa2ae91d23e823debc8e548bf0fcf7fcbb627f45",
+    "sha256": "8d45bf7cee48ea2cd6ffba419cd87fd346177a05323a8dd6501b3eed4b804753",
+    "changed": [],
+    "profile_migration": "none for allowed changes",
+    "production_install": "manual"
+  },
+  "rollback": {
+    "state": "rolled_back"
+  },
+  "reference": {
+    "url": "https://raw.githubusercontent.com/openai/openai-python/main/README.md",
+    "sha256": "912003db7914e7bf2218e308cb44c969bacb41ebde9baa7ebf9e144320372f15",
+    "bytes": 43268,
+    "kind": "untrusted reference"
+  }
+}
