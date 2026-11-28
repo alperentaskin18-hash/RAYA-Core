@@ -117,6 +117,7 @@ def open_studio(app):
         specs=app.profile.all("workspaces")
         app.operator.choose("Çalışma alanı",[(k,k) for k in specs],lambda k:show_workspace(app,specs[k]))
     ttk.Button(w,text="Kayıtlı çalışma alanları",command=opened).pack(fill="x")
+    ttk.Button(w,text="Bildirim geçmişi",command=lambda:app.operator.show(studio.command(app.profile,"studio-notifications",{}))).pack(fill="x")
     def halt():
         with app.profile.transaction(): studio.halt(app.profile)
         app.toast("Stüdyo işlemleri durduruldu")

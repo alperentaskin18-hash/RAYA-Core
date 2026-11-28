@@ -9,6 +9,8 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    "schedule": ("scheduler",["profile.write","notification.local"],{"name":"reminder","message":"Mola zamanı","kind":"reminder","at":0,"interval":0,"threshold":85}),
+    "schedule-remove": ("scheduler",["profile.write"],{"name":"reminder"}),
     "agents": ("agents",["local.compute"],{"text":"RAYA runs locally. Every sensitive action requires review.","budget":12000}),
     "gesture": ("gestures",["camera.read","gesture.local","pointer.move","hud.navigate"],{"device":0,"seconds":20,"mirror":True,"mapping":{"point":"ignore","left":"previous","right":"next","palm":"cancel"}}),
     "camera": ("camera",["camera.read","vision.local"],{"device":0,"seconds":15,"analysis":["motion","faces"]}),
@@ -98,6 +100,8 @@ def command(p,cmd,a):
         return halt(p)
     if cmd=="studio-cancel":
         return cancel(p,a["id"])
+    if cmd=="studio-notifications":
+        return {"rules":p.all("schedules"),"history":p.all("notifications")}
     if cmd=="studio-status":
         return {"operations":{op:ex for op,(_,_,ex) in CATALOG.items()},"workspaces":list(p.all("workspaces")),"epoch":epoch(p)}
     raise ValueError("unknown studio command")

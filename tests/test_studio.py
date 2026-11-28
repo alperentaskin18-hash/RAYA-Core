@@ -56,3 +56,13 @@ class Studio(unittest.TestCase):
         self.assertEqual(result["handoffs"]["review"]["data"]["verified"],["brief"])
         self.assertEqual(self.accept(self.proposal("agents",dict(cfg,budget=32)))["state"],"failed")
         with self.assertRaises(ValueError):self.proposal("agents",dict(cfg,graph=[dict(id="a",role="verify",needs=["a"])]))
+
+    def test_scheduler_recovery(self):
+        from raya.scheduler import tick
+        a=dict(studio.CATALOG["schedule"][2],at=100,interval=10)
+        self.run_op("schedule",a)
+        self.assertEqual(len(tick(self.p,135)),1)
+        other=Profile(self.p.directory)
+        try:self.assertFalse(tick(other,139));self.assertEqual(len(tick(other,140)),1)
+        finally:other.db.close()
+        self.assertEqual(len(self.p.all("notifications")),2)

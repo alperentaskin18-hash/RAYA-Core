@@ -247,6 +247,8 @@ class LiveApp:
             .resize((W, H), R.LANCZOS)
             .crop(CORE_BOX)
         )
+        from ..scheduler import Scheduler
+        self.scheduler=Scheduler(profile.directory)
         self.monitor = monitor or Monitor()
         self.weather = weather or Weather(city, weather_enabled)
         self.fps = fps
@@ -818,6 +820,7 @@ class LiveApp:
         if self.closed:
             return
         self.refresh_data()
+        if not self.scheduler.messages.empty(): self.toast(self.scheduler.messages.get_nowait())
         self.draw_metrics()
         self.draw_footer()
         self.metric_after = self.root.after(1000, self.telemetry)
@@ -1018,6 +1021,7 @@ class LiveApp:
         self.photos.clear()
         tk._tkinter.setbusywaitinterval(self.previous_poll)
         self.root.destroy()
+        self.scheduler.close()
         self.monitor.close()
         self.weather.close()
         self.pages.actions.clear()
