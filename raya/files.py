@@ -75,3 +75,38 @@ def perform(p,op,a,check,emit):
     with p.transaction():
         p.put("file_history",receipt["location"]+"/"+target.name,receipt)
     return receipt
+
+def recent(p,query=""):
+    rows=[]
+    for root in ("exports","imports"):
+        folder=directory(p,root)
+        for item in folder.iterdir():
+            if len(rows)>=1024:break
+            if item.suffix.lower() not in EXTENSIONS or query.casefold() not in item.name.casefold():continue
+            try:identity=stamp(item);filename(item.name)
+            except (ValueError,OSError):continue
+            rows.append(dict(location=root,name=item.name,bytes=identity[2],modified_ns=identity[3]))
+    return sorted(rows,key=lambda r:r["modified_ns"],reverse=True)[:100]
+
+def publish(p,name,data,check):
+    folder=directory(p,"exports");target=folder/filename(name)
+    require(len(data)<=LIMIT and shutil.disk_usage(folder).free>len(data)+1024**2,"Insufficient storage")
+    with tempfile.NamedTemporaryFile(dir=folder,delete=False) as f:
+        tmp=Path(f.name)
+        try:
+            f.write(data);f.flush();os.fsync(f.fileno());f.close()
+            check();os.link(tmp,target)
+        finally:f.close();tmp.unlink(missing_ok=True)
+    return dict(file=name,sha256=hashlib.sha256(data).hexdigest(),bytes=len(data))
+
+def import_text(p,name,expected):
+    path=directory(p,"imports")/filename(name)
+    require(name.endswith(".txt") and stamp(path)[2]<=65536,"Choose a UTF-8 text file of at most 64 KiB")
+    raw=path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest()==expected,"Attachment changed")
+    return raw.decode("utf-8")
+
+def imported_digest(p,name):
+    path=directory(p,"imports")/filename(name)
+    require(stamp(path)[2]<=65536,"Select a small text attachment")
+    return hashlib.sha256(path.read_bytes()).hexdigest()

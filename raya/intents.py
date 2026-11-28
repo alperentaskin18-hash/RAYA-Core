@@ -18,6 +18,23 @@ def interpret(p,text,now=None):
         project=p.get("film_projects",raw.split()[-1])
         if not project:return {"clarification":"Kayıtlı proje adı gerekli"}
         return studio.plan(p,"project-render",project)
+    if lower.startswith(("belgeyi analiz et","analyze this document","anı içe aktar","import memories")):
+        from . import files
+        op="memory-import" if lower.startswith(("anı içe","import memories")) else "analyze-document"
+        name=raw.partition(":")[2].strip() if ":" in raw else ""
+        if not name:
+            docs=[r["name"] for r in files.recent(p) if r["location"]=="imports" and r["name"].endswith(".txt")]
+            if len(docs)!=1:return {"clarification":"İçe aktarılan metni seçin: belgeyi analiz et: dosya.txt","files":docs}
+            name=docs[0]
+        return studio.plan(p,op,dict(file=name,sha256=files.imported_digest(p,name),name="analysis-"+uuid4().hex[:8]))
+    if lower.startswith(("çıktıları göster","recent outputs")):
+        from .files import recent
+        return recent(p,raw.partition(":")[2].strip())
+    if lower in ("son çıktıyı masaüstüne kaydet","save last output to my desktop"):
+        from .files import recent,proposal
+        row=next((r for r in recent(p) if r["location"]=="exports"),None)
+        require(row,"No profile output to transfer")
+        return proposal(p,"file-copy","desktop",row["name"])
     from . import context
     for prefix,fn in (("hafıza ara",context.search),("search memory",context.search),("sohbet ara",context.history),("model ara",context.catalogue)):
         if lower==prefix or lower.startswith(prefix+" "):return fn(p,raw[len(prefix):].strip())

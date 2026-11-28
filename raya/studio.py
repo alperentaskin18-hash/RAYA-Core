@@ -11,6 +11,11 @@ from .dependencies import TURKISH
 
 
 CATALOG = {
+    **{op:("documents",perms,args) for op,perms,args in (
+       ("memory-export",["profile.read","profile.export"],{"name":"memories"}),
+       ("memory-import",["profile.media","profile.write"],{"file":"memories.txt","sha256":"","name":"import"}),
+       ("analyze-document",["profile.media","profile.export"],{"file":"notes.txt","sha256":"","name":"analysis"}),
+       ("conversation-export",["profile.read","profile.export"],{"name":"conversation","thread":"general"}))},
     "team-create":("teams",["profile.write"],{}),
     "dependency-check":("dependencies",["system.inspect"],{}),"install-ocr-tur":("dependencies",["network.download","profile.install"],TURKISH),
     **{op:("maintenance",[perm],args) for op,perm,args in (
