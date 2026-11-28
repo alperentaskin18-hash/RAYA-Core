@@ -7,7 +7,12 @@ from . import vault
 from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
+from .dependencies import TURKISH
+
+
 CATALOG = {
+    "team-create":("teams",["profile.write"],{}),
+    "dependency-check":("dependencies",["system.inspect"],{}),"install-ocr-tur":("dependencies",["network.download","profile.install"],TURKISH),
     **{op:("maintenance",[perm],args) for op,perm,args in (
         ("backup","profile.backup",{"name":"snapshot"}),("restore","profile.restore",{"name":"recovered","source":"snapshot","sha256":""}),
         ("notification-state","profile.write",{"name":"notification","read":True}),("quiet-hours","profile.write",{"start":22,"end":8}),
@@ -146,6 +151,10 @@ CATALOG = {
 
 
 def example(op):
+    if op=="team-create":
+        from .teams import EXAMPLE
+        import copy
+        return copy.deepcopy(EXAMPLE)
     cfg = dict(CATALOG[op][2])
     if op in ("project-save","project-render"):
         from .film import template

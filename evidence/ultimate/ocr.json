@@ -2,19 +2,141 @@
   {
     "language": "eng",
     "expected": "A blue train crosses the bridge.",
-    "observed": "",
-    "exact": false,
-    "matched_positions": 0,
+    "observed": "A blue train crosses the bridge.",
+    "exact": true,
+    "matched_positions": 6,
     "expected_words": 6,
-    "words": []
+    "words": [
+      {
+        "text": "A",
+        "confidence": 95.651878,
+        "box": [
+          31,
+          53,
+          27,
+          31
+        ]
+      },
+      {
+        "text": "blue",
+        "confidence": 95.237991,
+        "box": [
+          76,
+          52,
+          85,
+          32
+        ]
+      },
+      {
+        "text": "train",
+        "confidence": 95.237991,
+        "box": [
+          177,
+          52,
+          93,
+          32
+        ]
+      },
+      {
+        "text": "crosses",
+        "confidence": 95.950584,
+        "box": [
+          289,
+          60,
+          153,
+          24
+        ]
+      },
+      {
+        "text": "the",
+        "confidence": 96.277718,
+        "box": [
+          458,
+          52,
+          66,
+          32
+        ]
+      },
+      {
+        "text": "bridge.",
+        "confidence": 96.322166,
+        "box": [
+          544,
+          52,
+          139,
+          41
+        ]
+      }
+    ]
   },
   {
     "language": "tur",
     "expected": "Çığ düştü. Güneş ışığı köprüyü aştı.",
-    "observed": "",
-    "exact": false,
-    "matched_positions": 0,
+    "observed": "Çığ düştü. Güneş ışığı köprüyü aştı.",
+    "exact": true,
+    "matched_positions": 6,
     "expected_words": 6,
-    "words": []
+    "words": [
+      {
+        "text": "Çığ",
+        "confidence": 96.581078,
+        "box": [
+          32,
+          50,
+          62,
+          43
+        ]
+      },
+      {
+        "text": "düştü.",
+        "confidence": 96.360924,
+        "box": [
+          113,
+          52,
+          125,
+          40
+        ]
+      },
+      {
+        "text": "Güneş",
+        "confidence": 95.352028,
+        "box": [
+          258,
+          52,
+          130,
+          40
+        ]
+      },
+      {
+        "text": "ışığı",
+        "confidence": 94.449242,
+        "box": [
+          407,
+          50,
+          76,
+          43
+        ]
+      },
+      {
+        "text": "köprüyü",
+        "confidence": 95.773819,
+        "box": [
+          504,
+          52,
+          163,
+          41
+        ]
+      },
+      {
+        "text": "aştı.",
+        "confidence": 95.701393,
+        "box": [
+          686,
+          54,
+          82,
+          38
+        ]
+      }
+    ]
   }
 ]

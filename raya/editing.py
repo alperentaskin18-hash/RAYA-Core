@@ -1,0 +1,96 @@
+"""A bounded preview worker for the editable procedural timeline."""
+import copy
+from concurrent.futures import ThreadPoolExecutor
+import time
+import tkinter as tk
+from tkinter import ttk
+from . import film
+
+def thumbnail(project,second):
+    im=film.preview(project,second)
+    im.thumbnail((415,235))
+    return im
+
+def timeline(app,body,project):
+    from PIL import ImageTk
+    from .studio_hud import review
+    project=copy.deepcopy(project)
+    status=ttk.Label(body,text=film.TITLES[project["theme"]]);status.pack(anchor="w")
+    stage=ttk.Frame(body);stage.pack(fill="both",expand=True)
+    side=ttk.Frame(stage);side.pack(side="left",fill="y")
+    scenes=tk.Listbox(side,exportselection=False,height=8,width=24)
+    scenes.pack(fill="both",expand=True)
+    preview=ttk.Label(stage);preview.pack(expand=True)
+    fields=ttk.Frame(body);fields.pack(fill="x")
+    current=0
+    name=tk.StringVar(body,value=project["name"])
+    caption=tk.StringVar(body)
+    duration=tk.IntVar(body);zoom=tk.DoubleVar(body)
+    env=tk.StringVar(body);transition=tk.StringVar(body)
+    aspect=tk.StringVar(body,value=project["aspect"]);quality=tk.StringVar(body,value=project["quality"])
+    def entry(label,var,width,values=None):
+        ttk.Label(fields,text=label).pack(side="left")
+        widget=ttk.Combobox(fields,width=width,textvariable=var,values=values,state="readonly") if values else ttk.Entry(fields,width=width,textvariable=var)
+        widget.pack(side="left",padx=2)
+    entry("Ad",name,15);entry("Süre",duration,4);entry("Ortam",env,8,film.LOCATIONS[project["theme"]]);entry("Geçiş",transition,8,("cut","dissolve"));entry("Yakınlık",zoom,4)
+    lower=ttk.Frame(body);lower.pack(fill="x")
+    ttk.Label(lower,text="Altyazı").pack(side="left");ttk.Entry(lower,textvariable=caption).pack(side="left",fill="x",expand=True)
+    for var,values in ((quality,list(film.OUTPUTS)),(aspect,["9:16","16:9","1:1"])):
+        ttk.Combobox(lower,textvariable=var,width=7,values=values,state="readonly").pack(side="right")
+    cursor=tk.DoubleVar(body,value=0)
+    slider=ttk.Scale(body,variable=cursor,from_=0,to=sum(s["seconds"] for s in project["scenes"])-.05);slider.pack(fill="x")
+    def update():
+        candidate=copy.deepcopy(project);candidate.update(name=name.get(),quality=quality.get(),aspect=aspect.get())
+        candidate["scenes"][current].update(caption=caption.get(),seconds=duration.get(),environment=env.get(),transition=transition.get(),zoom=zoom.get())
+        film.validate_args("project-save",candidate)
+        project.update(candidate)
+        slider.configure(to=sum(s["seconds"] for s in project["scenes"])-.05)
+    def select(i):
+        nonlocal current
+        current=i;row=project["scenes"][i]
+        duration.set(row["seconds"]);caption.set(row["caption"]);env.set(row["environment"]);zoom.set(row["zoom"]);transition.set(row["transition"])
+        cursor.set(sum(s["seconds"] for s in project["scenes"][:i]))
+    for i,s in enumerate(project["scenes"]):scenes.insert("end",f'{i+1:02}  {s["caption"]}')
+    def changed(event):
+        if not scenes.curselection():return
+        try:update();select(scenes.curselection()[0])
+        except (ValueError,tk.TclError) as e:status.configure(text=str(e));scenes.selection_clear(0,"end");scenes.selection_set(current)
+    scenes.bind("<<ListboxSelect>>",changed)
+    select(0);scenes.selection_set(0)
+    pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix="film-preview")
+    future=None;last=None;timer=None;play=False;stamp=time.monotonic()
+    def toggle():
+        nonlocal play,stamp
+        play=not play;stamp=time.monotonic()
+    def refresh():
+        nonlocal future,last,timer,stamp,play
+        try:
+            now=time.monotonic()
+            if play:
+                end=float(slider.cget("to"));pos=min(end,cursor.get()+now-stamp);cursor.set(pos)
+                if pos>=end:play=False
+            stamp=now
+            if future and future.done():
+                image=future.result();future=None
+                photo=ImageTk.PhotoImage(image,master=preview);preview.configure(image=photo);preview.image=photo
+            pos=round(cursor.get(),1)
+            if future is None and pos!=last:
+                last=pos;future=pool.submit(thumbnail,copy.deepcopy(project),pos)
+        except (RuntimeError,ValueError,OSError) as exc:
+            future=None;play=False;status.configure(text=str(exc))
+        timer=body.after(90,refresh)
+    def release(event):
+        if event.widget is preview:
+            if timer:body.after_cancel(timer)
+            pool.shutdown(wait=True,cancel_futures=True)
+    preview.bind("<Destroy>",release)
+    def apply(op=None):
+        nonlocal last
+        try:
+            update();last=None;scenes.delete(current);scenes.insert(current,f'{current+1:02}  {caption.get()}');scenes.selection_set(current)
+            if op:review(app,op,copy.deepcopy(project))
+        except (ValueError,tk.TclError) as e:status.configure(text=str(e))
+    buttons=ttk.Frame(body);buttons.pack(fill="x")
+    for label,fn in (("Oynat / duraklat",toggle),("Önizle",apply),("Projeyi kaydet",lambda:apply("project-save")),("Üretimi incele",lambda:apply("project-render")),("Üretimi durdur",app.operator.cancel_active)):
+        ttk.Button(buttons,text=label,command=fn).pack(side="left")
+    refresh()

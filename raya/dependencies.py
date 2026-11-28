@@ -40,3 +40,44 @@ def report():
         try:result[name]={"version":importlib.metadata.version(name)}
         except importlib.metadata.PackageNotFoundError:result[name]={"available":False}
     return result
+
+OCR_REVISION="87416418657359cb625c412a48b6e1d6d41c29bd"
+TURKISH={"language":"tur","url":f"https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/{OCR_REVISION}/tur.traineddata",
+         "sha256":"7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7","bytes":4550554}
+
+def validate_args(op,a):
+    from .core import require
+    require((op=="dependency-check" and not a) or (op=="install-ocr-tur" and a==TURKISH),"Only the pinned Turkish OCR package is installable")
+
+def perform(p,op,a,check,emit):
+    if op=="dependency-check":
+        from .voice import settings
+        result=report();cfg=settings(p)
+        result["voice"]={k:cfg.get(k) for k in ("language","asr","tts")}
+        result["disk_free_bytes"]=shutil.disk_usage(p.directory).free
+        return result
+    import hashlib
+    import tempfile
+    from .storage import child
+    from .core import require
+    from urllib.request import build_opener
+    from .learning import NoRedirect
+    from .engine import config
+    require(not config(p)["offline"],"Offline mode prevents model downloads")
+    folder=child(p.directory,"ocr-data",directory=True);folder.mkdir(mode=0o700,exist_ok=True)
+    target=child(folder,"tur.traineddata")
+    require(not target.exists() and shutil.disk_usage(folder).free>a["bytes"]+1024**2,"Model exists or insufficient disk space")
+    h=hashlib.sha256();total=0
+    with tempfile.NamedTemporaryFile(dir=folder,delete=False) as tmp:
+        path=Path(tmp.name)
+        try:
+            check()
+            with build_opener(NoRedirect()).open(a["url"],timeout=8) as stream:
+                while block:=stream.read(65536):
+                    check();total+=len(block);require(total<=a["bytes"],"Unexpected package size")
+                    tmp.write(block);h.update(block)
+                    if emit and total%524288==0:emit(f"{total}/{a['bytes']} B\n")
+            tmp.close();require(total==a["bytes"] and h.hexdigest()==a["sha256"],"Model integrity mismatch")
+            check();os.link(path,target)
+        finally:tmp.close();path.unlink(missing_ok=True)
+    return {"installed":"tur","sha256":h.hexdigest(),"bytes":total}

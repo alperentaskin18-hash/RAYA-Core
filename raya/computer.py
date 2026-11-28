@@ -174,7 +174,7 @@ def perform(p, op, a, check, emit):
             result = {"size": [w, h], "sha256": hashlib.sha256(shot.rgb).hexdigest()}
             if op == "ocr":
                 from .document_ocr import recognize
-                result.update(recognize(im,a.get("language","eng"),check))
+                result.update(recognize(im,a.get("language","eng"),check,profile=p))
             elif emit and hasattr(emit, "preview"):
                 emit.preview(im)
             check()

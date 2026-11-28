@@ -3,6 +3,7 @@ import datetime as dt
 import re
 from uuid import uuid4
 from . import studio
+from .core import require
 
 def interpret(p,text,now=None):
     raw=text.strip()
@@ -20,6 +21,13 @@ def interpret(p,text,now=None):
     from . import context
     for prefix,fn in (("hafıza ara",context.search),("search memory",context.search),("sohbet ara",context.history),("model ara",context.catalogue)):
         if lower==prefix or lower.startswith(prefix+" "):return fn(p,raw[len(prefix):].strip())
+    if lower.startswith(("ekip adım ","team step ")):
+        from .teams import propose
+        parts=raw.split();require(len(parts)==4,"Ekip ve adım adını girin")
+        return propose(p,parts[2],parts[3])
+    if lower.startswith(("ekip durumu ","team status ")):
+        from .teams import status
+        return status(p,raw.split()[-1])
     if lower.startswith("yedek incele "):
         from .maintenance import preview
         return preview(p,raw.split()[-1])

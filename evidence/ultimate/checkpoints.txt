@@ -3,3 +3,4 @@ B: Add approved memory, context-aware conversations, specialist requests and rec
 C: Add document OCR, scoped scrolling, camera modes and deliberate post-calibration gestures — focused tests passed.
 D: Plan bilingual film prompts and render validated multi-scene procedural projects — focused tests passed.
 E: Verify new-profile restores, manage skill versions, quiet notifications and render pressure — focused tests passed.
+Integrate timeline editor, notifications, approved OCR data, conditional workflows and team budgets — focused tests passed.

@@ -8,6 +8,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+raya/editing.py
+raya/teams.py
 evidence/ultimate/films.json
 evidence/ultimate/moon-relay.mp4
 evidence/ultimate/ocr.json

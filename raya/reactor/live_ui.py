@@ -1034,6 +1034,9 @@ class LiveApp:
             from ..studio_hud import switch
 
             switch(self)
+        elif 1516<=x<=1566 and 19<=y<=57:
+            from ..workbench import notification_center
+            notification_center(self)
         elif 944 < x < 1217 and 866 < y < 906:
             self.change_weather_city()
         elif 1438 < x < 1518 and 779 < y < 834:

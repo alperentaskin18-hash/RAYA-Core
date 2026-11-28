@@ -18,13 +18,17 @@ def validate_args(op, a):
             "invalid workflow",
         )
         scope = set()
-        for step in a["steps"]:
+        for index,step in enumerate(a["steps"]):
             require(
                 isinstance(step, dict)
-                and step.keys() == {"operation", "arguments"}
+                and {"operation","arguments"}<=step.keys()<={"operation","arguments","repeat","after","if_workspace"}
                 and step["operation"] not in ("flow-create", "flow-rollback"),
                 "invalid workflow step",
             )
+            require(type(step.get("repeat",1)) is int and 1<=step.get("repeat",1)<=3,"Repeat limit is three")
+            deps=step.get("after",[])
+            require(isinstance(deps,list) and all(type(n) is int and 0<=n<index for n in deps),"Dependencies must precede this step")
+            if "if_workspace" in step:identifier(step["if_workspace"],"workspace condition")
             studio.validate(step["operation"], step["arguments"])
             scope.update(studio.CATALOG[step["operation"]][1])
         require(
@@ -92,7 +96,7 @@ def control(p, cmd, a):
         return {
             "steps": a["steps"],
             "permissions": a["scope"],
-            "approvals": len(a["steps"]),
+            "approvals": sum(s.get("repeat",1) for s in a["steps"]),
             "effects": 0,
         }
     if cmd == "flow-list":
@@ -105,7 +109,13 @@ def control(p, cmd, a):
         r = p.get("requests", token)
         if r["state"] == "completed":
             f["history"].append(token)
-            f["cursor"] += 1
+            index=f["cursor"];step=f["steps"][index]
+            if step["operation"]=="workspace":
+                require(p.get("workspace_revision",step["arguments"]["name"])==token,"Workspace effect changed before verification")
+            completed=f.get("iteration",0)+1
+            if completed>=step.get("repeat",1):
+                f.setdefault("verified_steps",[]).append(index);f["cursor"]+=1;f["iteration"]=0
+            else:f["iteration"]=completed
             f["receipt"] = None
             f["state"] = "completed" if f["cursor"] == len(f["steps"]) else "ready"
             audit(f, "completed " + token)
@@ -127,6 +137,13 @@ def control(p, cmd, a):
             f["state"] = "paused"
             audit(f, "emergency stop")
     proposal = None
+    while cmd=="flow-next" and f["state"]=="ready":
+        step=f["steps"][f["cursor"]]
+        if all(n in f.get("verified_steps",list(range(f["cursor"]))) for n in step.get("after",[])) and ("if_workspace" not in step or p.get("workspaces",step["if_workspace"])):break
+        audit(f,"condition skipped step "+str(f["cursor"]))
+        f.setdefault("verified_steps",[])
+        f["cursor"]+=1
+        if f["cursor"]==len(f["steps"]):f["state"]="completed"
     if cmd == "flow-next" and f["state"] == "ready":
         s = f["steps"][f["cursor"]]
         proposal = studio.plan(p, s["operation"], s["arguments"])

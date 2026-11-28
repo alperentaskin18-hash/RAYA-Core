@@ -109,3 +109,23 @@ class Ultimate(unittest.TestCase):
         key=next(iter(self.p.all("notifications")))
         self.op("notification-state",dict(name=key,read=True))
         self.assertTrue(self.p.get("notifications",key)["read"])
+
+    def test_team_planning_offline_and_dependency_budget(self):
+        from raya.teams import status,propose
+        self.op("team-create",studio.example("team-create"))
+        self.assertEqual(status(self.p,"review-team")["check"]["state"],"waiting")
+        with self.p.transaction(),self.assertRaises(ValueError):propose(self.p,"review-team","check")
+        self.assertFalse(self.p.all("teams")["review-team"]["receipts"])
+
+    def test_conditional_flow_dependencies_repeat(self):
+        from raya.flows import control
+        spec=studio.example("workspace")
+        self.op("flow-create",{"name":"f","scope":["profile.write"],"steps":[
+            dict(operation="workspace",arguments=spec,if_workspace="absent"),
+            dict(operation="workspace",arguments=spec,after=[0]),
+            dict(operation="workspace",arguments=spec,repeat=2)]})
+        for _ in range(2):
+            with self.p.transaction():result=control(self.p,"flow-next",{"name":"f"})
+            self.act(result["approval"])
+        with self.p.transaction():state=control(self.p,"flow-status",{"name":"f"})["workflow"]
+        self.assertEqual(state["verified_steps"],[2]);self.assertEqual(state["state"],"completed")
