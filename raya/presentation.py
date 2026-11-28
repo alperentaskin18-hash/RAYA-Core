@@ -63,6 +63,44 @@ def preview(app, req):
     from .files import directory, filename, stamp
     from .reactor.services import protected
 
+    if req.get("destination") == "gemini-live" and req.get("state") in (
+        "cancelled",
+        "failed",
+    ):
+        from tkinter import ttk
+        from .live_session import proposal
+
+        parent = app.operator.window
+        if parent is not None and parent.winfo_exists():
+            old = parent.children.get("retrylive")
+            if old:
+                old.destroy()
+            args = req["content"]
+
+            def again():
+                try:
+                    with app.profile.transaction():
+                        pending = proposal(
+                            app.profile,
+                            args["route"],
+                            args["seconds"],
+                            args["voice"],
+                            "conversation" in args,
+                        )
+                    app.operator.track(pending)
+                    app.operator.inspect(pending["id"])
+                    button.destroy()
+                except (ValueError, OSError) as exc:
+                    app.operator.error(exc)
+
+            button = ttk.Button(
+                parent,
+                name="retrylive",
+                text="Yeni ses oturumunu incele",
+                command=again,
+            )
+            button.pack()
+        return
     result = req.get("result")
     if (
         req.get("state") != "completed"

@@ -10,7 +10,10 @@
         "transport closed",
         "client closed"
       ],
-      "input_bytes": 640
+      "input_bytes": 640,
+      "playback_verified": true,
+      "prior_turns_disclosed": 0,
+      "transcript_saved": false
     },
     {
       "case": "disconnect",
@@ -21,7 +24,10 @@
         "transport closed",
         "client closed"
       ],
-      "input_bytes": 640
+      "input_bytes": 640,
+      "playback_verified": true,
+      "prior_turns_disclosed": 1,
+      "transcript_saved": true
     }
   ],
   "quota_states": [

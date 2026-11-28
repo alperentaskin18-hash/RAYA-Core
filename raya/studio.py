@@ -500,6 +500,13 @@ def epoch(p):
 
 def plan(p, op, a):
     validate(op, a)
+    if op == "gemini-live" and "conversation" in a:
+        from .live_session import shared_context
+
+        require(
+            a["conversation"] == shared_context(p),
+            "Review active conversation excerpts",
+        )
     if op in ("memory-save", "experience-save"):
         from .reactor.services import protected
 

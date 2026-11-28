@@ -464,6 +464,7 @@ class Operator:
                                             "file-copy",
                                             destination,
                                             value["result"]["file"],
+                                            source_sha256=value["result"].get("sha256"),
                                         )
                                     self.track(transfer)
                                     self.inspect(transfer["id"])

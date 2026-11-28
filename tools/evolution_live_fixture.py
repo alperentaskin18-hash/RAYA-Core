@@ -15,6 +15,8 @@ def exercise(p):
         provider="gemini", model="fixture-native", project="123", account="fixture"
     )
     with p.transaction():
+        p.put("threads", "trial", [dict(user="Dün", assistant="Tamam")])
+        p.put("chat_settings", "active", "trial")
         cloud.enable(p)
         engine.configure(p, dict(routes={"fixture": route}, offline=False, budget=8192))
     outcomes = []
@@ -22,10 +24,13 @@ def exercise(p):
         opened = set()
         transitions = []
         sends = []
+        callbacks = {}
+        history_sent = []
 
         @contextmanager
         def device(kind, callback):
             opened.add(kind)
+            callbacks[kind] = callback
             try:
                 if kind == "input":
                     callback(bytes(640), 320, None, None)
@@ -49,11 +54,39 @@ def exercise(p):
                 while not sends:
                     await asyncio.sleep(0.005)
                 yield types.LiveServerMessage(
+                    server_content=types.LiveServerContent(
+                        model_turn=types.Content(
+                            role="model",
+                            parts=[
+                                types.Part.from_bytes(
+                                    data=b"\1\1" * 480, mime_type="audio/pcm;rate=24000"
+                                )
+                            ],
+                        ),
+                        input_transcription=types.Transcription(text="merhaba"),
+                        output_transcription=types.Transcription(text="selam"),
+                        turn_complete=True,
+                    )
+                )
+                out = bytearray(96)
+                callbacks["output"](out, 48, None, None)
+                assert any(out), "missing PCM playback"
+                yield types.LiveServerMessage(
                     server_content=types.LiveServerContent(interrupted=True)
                 )
+                out = bytearray(96)
+                callbacks["output"](out, 48, None, None)
+                assert not any(out), "interrupted PCM remained buffered"
                 if reason == "disconnect":
                     raise ConnectionError("fixture disconnected")
                 await asyncio.sleep(30)
+
+            async def send_client_content(turns, turn_complete):
+                assert [t.role for t in turns] == [
+                    "user",
+                    "model",
+                ] and not turn_complete
+                history_sent.extend(t.parts[0].text for t in turns)
 
             async def send_realtime_input(audio):
                 assert isinstance(audio, types.Blob) and len(audio.data) == 640
@@ -61,7 +94,9 @@ def exercise(p):
 
             try:
                 yield SimpleNamespace(
-                    receive=receive, send_realtime_input=send_realtime_input
+                    receive=receive,
+                    send_realtime_input=send_realtime_input,
+                    send_client_content=send_client_content,
                 )
             finally:
                 transitions.append("transport closed")
@@ -100,6 +135,8 @@ def exercise(p):
                 voice="Aoede",
                 binding=live_session.binding(p, "fixture"),
             )
+            if reason == "disconnect":
+                args["conversation"] = live_session.shared_context(p)
             try:
                 live_session.perform(p, "gemini-live", args, check, emit)
             except engine.Cancelled:
@@ -122,8 +159,20 @@ def exercise(p):
                 "client closed",
             }
         ), transitions
+        assert history_sent == (["Dün", "Tamam"] if reason == "disconnect" else [])
+        rows = p.get("threads", "trial")
+        assert len(rows) == (2 if reason == "disconnect" else 1)
+        if reason == "disconnect":
+            assert rows[-1]["user"] == "merhaba" and rows[-1]["assistant"] == "selam"
         outcomes.append(
-            dict(case=reason, transitions=transitions, input_bytes=sends[0])
+            dict(
+                case=reason,
+                transitions=transitions,
+                input_bytes=sends[0],
+                playback_verified=True,
+                prior_turns_disclosed=len(history_sent) // 2,
+                transcript_saved=reason == "disconnect",
+            )
         )
     states = sorted(r["state"] for r in p.all("cloud_reservations").values())
     assert states == ["cancelled", "failed"], states

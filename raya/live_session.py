@@ -25,19 +25,51 @@ def binding(p, alias):
     )
 
 
-def proposal(p, alias, seconds=30, speaker="Aoede"):
+def shared_context(p):
+    from .reactor.services import protected
+
+    name = p.get("chat_settings", "active")
+    require(name, "Önce bir sohbet seçin")
+    turns = []
+    for row in p.get("threads", name, [])[-3:]:
+        if (
+            row.get("state", "completed") == "completed"
+            and row.get("user")
+            and row.get("assistant")
+        ):
+            pair = {k: row[k][:320] for k in ("user", "assistant")}
+            require(not protected(p, pair), "Korunan konuşma içeriği")
+            turns.append(pair)
+    return dict(thread=name, turns=turns)
+
+
+def save_turn(p, thread, segments, session_id):
+    from .reactor.services import protected
+
+    with p.transaction():
+        rows = p.get("threads", thread)
+        if (
+            rows is not None
+            and p.get("chat_settings", "active") == thread
+            and all(segments.values())
+            and not protected(p, segments)
+        ):
+            rows.append(dict(segments, request=session_id, source="gemini-live"))
+            p.put("threads", thread, rows[-40:])
+
+
+def proposal(p, alias, seconds=30, speaker="Aoede", with_context=False):
     from .studio import plan
 
-    return plan(
-        p,
-        "gemini-live",
-        dict(route=alias, seconds=seconds, voice=speaker, binding=binding(p, alias)),
-    )
+    args = dict(route=alias, seconds=seconds, voice=speaker, binding=binding(p, alias))
+    if with_context:
+        args["conversation"] = shared_context(p)
+    return plan(p, "gemini-live", args)
 
 
 def validate_args(op, a):
     require(
-        set(a) == {"route", "seconds", "voice", "binding"}
+        set(a) - {"conversation"} == {"route", "seconds", "voice", "binding"}
         and a["voice"] in VOICES
         and type(a["seconds"]) is int
         and 5 <= a["seconds"] <= 120
@@ -45,6 +77,24 @@ def validate_args(op, a):
         "Review live model, microphone, speaker and duration",
     )
     identifier(a["route"], "route")
+    if "conversation" in a:
+        ctx = a["conversation"]
+        require(
+            isinstance(ctx, dict) and set(ctx) == {"thread", "turns"},
+            "Review conversation scope",
+        )
+        identifier(ctx["thread"], "thread")
+        require(
+            isinstance(ctx["turns"], list)
+            and len(ctx["turns"]) <= 3
+            and all(
+                isinstance(row, dict)
+                and set(row) == {"user", "assistant"}
+                and all(isinstance(v, str) and 0 < len(v) <= 320 for v in row.values())
+                for row in ctx["turns"]
+            ),
+            "Review exact excerpts",
+        )
 
 
 def native_model(p, route):
@@ -139,6 +189,9 @@ def perform(p, op, a, check, emit):
         binding(p, alias) == a["binding"],
         "Rota, anahtar veya aygıt değişti; yeniden inceleyin",
     )
+    ctx = a.get("conversation")
+    if ctx is not None:
+        require(ctx == shared_context(p), "Konuşma değişti, yeniden inceleyin")
     route = engine.config(p)["routes"][alias]
     # Same verified credential/project/pool and quota controls as text inference.
     check()
@@ -170,24 +223,33 @@ def perform(p, op, a, check, emit):
     cfg = voice.settings(p)
     token = uuid4().hex
     started = time.monotonic()
-    amount = a["seconds"] * 128 + 2048
+    amount = (
+        a["seconds"] * 128
+        + 2048
+        + (len(json.dumps(ctx, ensure_ascii=False).encode()) if ctx else 0)
+    )
     require(amount <= engine.config(p)["budget"], "Canlı oturum token bütçesini aşıyor")
     cloud.reserve(
         p, alias, route, {"max_output_tokens": 1024}, amount, token, live=True
     )
     state = "failed"
     peak_tokens = 0
+    receipts = {}
     counts = {"input_bytes": 0, "output_bytes": 0, "interruptions": 0}
 
     async def session():
         gain = InputGain(cfg)
         incoming = queue.Queue(10)
         playback = queue.Queue(32)
-        receipts = {}
         muted = False
 
         def capture(indata, frames, timing, status):
-            if not muted and not status and not incoming.full():
+            if (
+                not muted
+                and not (getattr(emit, "muted", None) and emit.muted.is_set())
+                and not status
+                and not incoming.full()
+            ):
                 incoming.put_nowait(bytes(indata))
 
         audio_lock = threading.Lock()
@@ -269,6 +331,14 @@ def perform(p, op, a, check, emit):
         ).aio as client:
             async with client.live.connect(model=model, config=options) as live:
                 check()
+                if ctx and ctx["turns"]:
+                    turns = [
+                        types.Content(role=role, parts=[types.Part(text=row[key])])
+                        for row in ctx["turns"]
+                        for role, key in (("user", "user"), ("model", "assistant"))
+                    ]
+                    await live.send_client_content(turns=turns, turn_complete=False)
+                segments = {"user": "", "assistant": ""}
                 with (
                     audio_client() as sd,
                     sd.RawInputStream(
@@ -358,6 +428,7 @@ def perform(p, op, a, check, emit):
                                     )
                                 msg = event.server_content
                                 if msg and msg.interrupted:
+                                    segments.update(user="", assistant="")
                                     counts["interruptions"] += 1
                                     with audio_lock:
                                         remainder = b""
@@ -388,14 +459,27 @@ def perform(p, op, a, check, emit):
                                             )
                                         )[1]
                                     )
-                                if msg and emit:
+                                if msg:
                                     for field in (
                                         "input_transcription",
                                         "output_transcription",
                                     ):
                                         t = getattr(msg, field, None)
                                         if t and t.text:
-                                            emit(t.text[:512])
+                                            if emit:
+                                                emit(t.text[:512])
+                                            if ctx:
+                                                key = (
+                                                    "user"
+                                                    if field == "input_transcription"
+                                                    else "assistant"
+                                                )
+                                                segments[key] = (
+                                                    segments[key] + t.text[:4096]
+                                                )[:4096]
+                                    if msg.turn_complete and ctx:
+                                        save_turn(p, ctx["thread"], segments, token)
+                                        segments.update(user="", assistant="")
 
                     tasks = [
                         asyncio.create_task(send()),
@@ -453,6 +537,12 @@ def perform(p, op, a, check, emit):
             "Gemini Live bağlantısı veya ses aygıtı kapandı · " + type(exc).__name__
         ) from None
     finally:
+        from . import studio
+
+        with p.transaction():
+            for ident in receipts:
+                if p.get("requests", ident, {}).get("state") == "pending":
+                    studio.cancel(p, ident)
         cloud.settle(
             p,
             token,

@@ -433,3 +433,33 @@ class EvolutionTests(unittest.TestCase):
             )
             self.assertEqual(current["state"], state)
         self.assertTrue((self.p.directory / "exports" / current["file"]).is_file())
+
+    def test_live_conversation_context_is_opt_in_bounded_and_profile_local(self):
+        from raya import engine
+
+        self.op("conversation-select", {"name": "voice"})
+        with self.p.transaction():
+            engine.configure(
+                self.p,
+                dict(routes={"native": dict(provider="gemini", model="native-audio")}),
+            )
+            self.p.put(
+                "threads",
+                "voice",
+                [dict(user=str(i), assistant="Tamam") for i in range(5)],
+            )
+            ordinary = live_session.proposal(self.p, "native")
+            shared = command(self.p, "canlı ses native 5 Aoede bağlamlı")
+        self.assertNotIn("conversation", ordinary["content"])
+        ctx = shared["content"]["conversation"]
+        self.assertEqual([r["user"] for r in ctx["turns"]], ["2", "3", "4"])
+        live_session.save_turn(
+            self.p, "voice", dict(user="merhaba", assistant="Merhaba!"), "session"
+        )
+        self.assertEqual(self.p.get("threads", "voice")[-1]["source"], "gemini-live")
+        self.op("conversation-select", {"name": "another"})
+        live_session.save_turn(
+            self.p, "voice", dict(user="other", assistant="ignored"), "session"
+        )
+        self.assertEqual(len(self.p.get("threads", "voice")), 6)
+        self.assertEqual(self.p.get("threads", "another"), [])

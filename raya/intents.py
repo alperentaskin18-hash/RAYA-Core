@@ -32,12 +32,16 @@ def interpret(p, text, now=None):
         from .live_session import proposal
 
         parts = raw.split()
+        with_context = parts[-1].lower() in ("bağlamlı", "context")
+        if with_context:
+            parts.pop()
         require(3 <= len(parts) <= 5, "Canlı ses ROTA [saniye] [ses]")
         return proposal(
             p,
             parts[2],
             int(parts[3]) if len(parts) > 3 else 30,
             parts[4] if len(parts) > 4 else "Aoede",
+            with_context=with_context,
         )
     if lower in ("yöntemleri öner", "suggest workflows"):
         from .methods import suggestions
