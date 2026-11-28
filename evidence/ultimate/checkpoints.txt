@@ -1,0 +1,1 @@
+A: Connect bilingual commands, reviewed file transfer and embedded capability forms — focused tests passed.

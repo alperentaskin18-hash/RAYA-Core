@@ -200,6 +200,9 @@ def command(p, text):
     if cmd == "/çalıştır":
         key, _, argument = args.partition(" ")
         return plan_run(p, key, argument)
+    from ..intents import interpret
+    local = interpret(p,text)
+    if local is not None:return local
     require(
         cmd == "/akış" or not cmd.startswith("/"), "Bilinmeyen komut. /yardım yazın."
     )

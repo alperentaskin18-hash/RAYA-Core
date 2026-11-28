@@ -1058,7 +1058,8 @@ class LiveApp:
         elif 164 < x < 704 and 869 < y < 905:
             self.operator.show("")
         elif 1080 < x < 1133 and 779 < y < 834:
-            self.toast("Dosya yükleme bağlı değil.")
+            from ..workbench import transfer
+            transfer(self,True)
         elif 1618 < x < 1645 and y < 40:
             self.close()
         elif 1598 < x < 1618 and y < 40:

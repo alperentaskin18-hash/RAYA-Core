@@ -8,6 +8,12 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+evidence/ultimate/checkpoints.txt
+raya/dependencies.py
+raya/files.py
+raya/intents.py
+raya/workbench.py
+tests/test_ultimate.py
 STUDIO.md
 evidence/mega01/01-home.png
 evidence/mega01/05-workflows.png

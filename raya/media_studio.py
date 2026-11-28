@@ -57,7 +57,8 @@ def validate_args(op, a):
 
 
 def render(p, op, a, check, frame, size, output_size=None, audio=None):
-    exe = shutil.which("ffmpeg")
+    from .dependencies import executable
+    exe = executable("ffmpeg")
     require(exe, "Install FFmpeg with libx264 on PATH")
     exports = child(p.directory, "exports", directory=True)
     exports.mkdir(mode=0o700, exist_ok=True)

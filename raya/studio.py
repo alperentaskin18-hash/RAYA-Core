@@ -8,6 +8,7 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    **{op:("files",[perm],{"location":"desktop","source":"notes.txt","name":"notes.txt","version":[0,0,0,0]}) for op,perm in (("file-import","file.import"),("file-copy","file.export"))},
     "cinema": (
         "cinema",
         ["local.render", "profile.export"],
@@ -167,6 +168,12 @@ def validate_workspace(a):
                 and all(type(n) in (int, float) and abs(n) <= 1e12 for n in v),
                 "invalid chart",
             )
+        elif kind=="progress":
+            require(type(v) in (int,float) and 0<=v<=100,"Progress must be 0–100")
+        elif kind=="table":
+            require(isinstance(v,list) and 1<=len(v)<=50 and all(isinstance(row,list) and 1<=len(row)<=8 and len(row)==len(v[0]) and all(isinstance(cell,str) and len(cell)<=200 for cell in row) for row in v),"Invalid table")
+        elif kind=="action":
+            require(isinstance(v,str) and v in CATALOG,"Unknown action")
         elif kind == "preview":
             import re
 

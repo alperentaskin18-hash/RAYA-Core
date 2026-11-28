@@ -145,6 +145,15 @@ def show_workspace(app, spec):
                     y(n),
                     fill="#27c8df",
                 )
+        elif item["kind"] == "progress":
+            ttk.Progressbar(w,maximum=100,value=v).pack(fill="x")
+        elif item["kind"] == "table":
+            table=ttk.Treeview(w,columns=list(range(len(v[0]))),show="headings",height=min(8,len(v)))
+            for i,title in enumerate(v[0]):table.heading(i,text=title)
+            for row in v[1:]:table.insert("","end",values=row)
+            table.pack(fill="x")
+        elif item["kind"] == "action":
+            ttk.Button(w,text=item["label"],command=lambda op=v:open_studio(app,op)).pack()
         elif item["kind"] == "preview":
             try:
                 with Image.open(image_path(app.profile, v), formats=["PNG"]) as im:
@@ -180,7 +189,7 @@ def review(app, op, args):
         app.operator.error(e)
 
 
-def open_studio(app):
+def advanced_studio(app):
     if "studio" in app.root.children:
         app.root.children["studio"].lift()
         return
@@ -298,3 +307,7 @@ def open_studio(app):
     ttk.Button(w, text="Acil durdur (Ctrl+Shift+Esc)", command=app.stop_studio).pack(
         fill="x"
     )
+
+def open_studio(app,initial="workspace"):
+    from .workbench import open_panel
+    open_panel(app,initial)
