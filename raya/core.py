@@ -389,6 +389,8 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
             request["state"] = "cancelled"
         except (ImportError, OSError, RuntimeError, ValueError) as exc:
             request.update(state="failed", error=str(exc))
+            from .evolution import record_error
+            record_error(profile,request,exc)
     if request["operation"] == "studio" and request["state"] in (
         "completed",
         "failed",

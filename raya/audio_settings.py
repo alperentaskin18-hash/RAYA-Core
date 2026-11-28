@@ -112,6 +112,8 @@ class AudioSettings:
         self.meter.grid(row=5, column=1, columnspan=2, sticky="ew")
         fields = (
             ("volume", "Çıkış ses düzeyi (%)", None),
+            ("gain_db", "Giriş kazancı (−12…+24 dB)", None),
+            ("agc", "Otomatik giriş kazancı", ("Açık", "Kapalı")),
             ("threshold", "Mikrofon eşiği (RMS, düşük = hassas)", None),
             ("language", "Konuşma dili", ("Türkçe", "English")),
             ("recognizer", "Konuşma tanıma", ("vosk", "pocketsphinx")),
@@ -133,9 +135,9 @@ class AudioSettings:
             textvariable=self.status,
             foreground="#4ed5ef",
             wraplength=560,
-        ).grid(row=15, columnspan=3, sticky="w", pady=5)
+        ).grid(row=17, columnspan=3, sticky="w", pady=5)
         buttons = ttk.Frame(box, style="ReactorAudio.TFrame")
-        buttons.grid(row=16, columnspan=3, sticky="e")
+        buttons.grid(row=18, columnspan=3, sticky="e")
         for label, fn in (
             ("Varsayılanları yükle", self.reset),
             ("Kaydet", self.save),
@@ -167,7 +169,9 @@ class AudioSettings:
         for key, var in self.fields.items():
             if key not in CHANNELS:
                 value = cfg[key]
-                if key == "language":
+                if key == "agc":
+                    value = "Açık" if value else "Kapalı"
+                elif key == "language":
                     value = "Türkçe" if value == "tr" else "English"
                 elif key == "hands_free":
                     value = "Eller serbest" if value else "Bas-konuş"
@@ -226,6 +230,8 @@ class AudioSettings:
     def patch(self):
         patch = {k: v.get() for k, v in self.fields.items() if k not in CHANNELS}
         patch["language"] = "tr" if patch["language"] == "Türkçe" else "en"
+        patch["agc"] = patch["agc"] == "Açık"
+        patch["gain_db"] = int(patch["gain_db"])
         patch["hands_free"] = patch["hands_free"] == "Eller serbest"
         patch["volume"], patch["threshold"] = (
             int(patch["volume"]),
@@ -303,7 +309,11 @@ class AudioSettings:
 
     def poll(self):
         if self.levels:
-            self.meter["value"] = self.levels.pop()
+            import math
+            rms = self.levels.pop()
+            self.meter["value"] = rms
+            db = 20*math.log10(max(1, rms)/32768)
+            self.status.set(f"{db:.1f} dBFS · Normal uzaklıkta konuşun. " + ("Giriş kazancını azaltın." if db > -6 else "Kazancı artırıp yeniden deneyin." if db < -40 else "Konuşma düzeyi uygun."))
         if self.worker.is_alive():
             self.timer = self.window.after(40, self.poll)
             return

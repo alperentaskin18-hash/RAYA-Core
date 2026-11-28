@@ -10,6 +10,19 @@ from .core import require
 def interpret(p, text, now=None):
     raw = text.strip()
     lower = raw.lower().replace("i\u0307", "i")
+    if lower in ("check your system for errors","raya, check your system for errors","sistem sağlığını denetle","sistemi denetle"):
+        return studio.plan(p,"evolution-health",{})
+    if lower in ("evrim durumu","evolution status","what tasks are you currently working on?"):
+        from .evolution import report
+        return report(p)
+    if lower.startswith(("canlı ses ", "live voice ")):
+        from .live_session import proposal
+        parts = raw.split()
+        require(3 <= len(parts) <= 5, "Canlı ses ROTA [saniye] [ses]")
+        return proposal(p, parts[2], int(parts[3]) if len(parts)>3 else 30, parts[4] if len(parts)>4 else "Aoede")
+    if lower.startswith(("hafızamda ", "recall ")):
+        from .context import search
+        return {"memory":search(p,raw.split(maxsplit=1)[1])}
     if lower == "/core" or lower.startswith("/core "):
         from .core_commands import interpret as core_command
 

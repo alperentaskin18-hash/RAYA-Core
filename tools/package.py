@@ -8,6 +8,11 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+raya/engineering.py
+raya/evolution.py
+raya/live_session.py
+raya/signal_audio.py
+tests/test_evolution.py
 evidence/ultimate/4k-cues.json
 evidence/ultimate/regression.json
 ULTIMATE.md

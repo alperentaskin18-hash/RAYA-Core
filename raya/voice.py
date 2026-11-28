@@ -21,6 +21,8 @@ DEFAULT = dict(
     microphone_id="",
     speaker_id="",
     volume=100,
+    gain_db=0,
+    agc=False,
     recognizer="pocketsphinx",
     asr_model="",
     synthesis="espeak",
@@ -61,6 +63,7 @@ def configure(profile, patch):
         type(cfg["volume"]) is int and 0 <= cfg["volume"] <= 100,
         "invalid playback volume",
     )
+    require(type(cfg["gain_db"]) is int and -12 <= cfg["gain_db"] <= 24 and type(cfg["agc"]) is bool, "Gain must be -12..24 dB")
     require(cfg["recognizer"] in ("vosk", "pocketsphinx"), "invalid recognizer")
     require(
         cfg["recognizer"] != "pocketsphinx" or cfg["language"] == "en",
@@ -108,9 +111,12 @@ class Segmenter:
         self.preroll = deque(maxlen=8)
         self.frames = self.quiet = 0
         self.partial = ""
+        from .signal_audio import InputGain
+        self.gain = InputGain(cfg)
         self.noise_floor = 0.0
 
     def feed(self, pcm):
+        pcm, measured = self.gain.process(pcm)
         level, points = analyze(pcm)
         self.emit("wave", points)
         threshold = max(

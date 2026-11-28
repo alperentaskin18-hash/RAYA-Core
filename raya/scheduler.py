@@ -131,8 +131,13 @@ class Scheduler:
         p = Profile(directory)
         try:
             p.db.execute("PRAGMA busy_timeout=100")
+            next_health=time.monotonic()+4
             while not self.stop.wait(1):
                 try:
+                    if time.monotonic() >= next_health:
+                        from .evolution import tick as health_tick
+                        next_health=time.monotonic()+60
+                        next_health=time.monotonic()+health_tick(p)
                     for msg in tick(p):
                         if not msg.get("quiet") and not self.messages.full():
                             self.messages.put_nowait(msg["message"])

@@ -11,6 +11,13 @@ from .dependencies import TURKISH
 
 
 CATALOG = {
+    **{op:("evolution",perms,example) for op,perms,example in [
+      ("evolution-health",["profile.inspect"],{}),("evolution-config",["autonomy.configure"],{"level":1,"repair_catalog":False}),
+      ("evolution-repair",["profile.cache"],{}),("evolution-undo",["profile.cache"],{}),
+      ("evolution-skill",["method.activate"],{"name":"health"}),("evolution-use",["profile.read"],{"name":"health"}),
+      ("evolution-delete",["method.delete"],{"name":"health"}),
+      ("engineering-impact",["source.read"],{"target":"voice"}),("engineering-repair",["git.worktree","restricted.test"],{"target":"task-id"})]},
+    "gemini-live": ("live_session", ["external.audio.gemini","audio.input","audio.output"], {"route":"gemini","seconds":30,"voice":"Aoede","binding":""}),
     "install-ffmpeg": ("portable", ["network.download", "profile.install"], {}),
     "result-export": (
         "documents",
