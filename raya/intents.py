@@ -35,6 +35,10 @@ def interpret(p,text,now=None):
         date=((now or dt.datetime.now()).date()+dt.timedelta(days=1))
         at=dt.datetime.combine(date,dt.time(hour,minute))
         return studio.plan(p,"schedule",dict(studio.example("schedule"),name="reminder-"+uuid4().hex[:8],at=int(at.timestamp()),message=reminder[4] or "Hatırlatma"))
+    capture=re.fullmatch(r"(?:kamerayı analiz et|analyze camera)(?: (\d+))?",lower)
+    if capture:return studio.plan(p,"camera",dict(studio.example("camera"),device=int(capture[1] or 0)))
+    ocr=re.fullmatch(r"(?:resmi oku|read image) (.+) (tur|eng)",raw,re.I)
+    if ocr:return studio.plan(p,"document-ocr",dict(file=ocr[1],language=ocr[2].lower(),rotation=0))
     if lower in ("kameraları listele","list cameras","kameraları göster"):return studio.plan(p,"camera-devices",studio.example("camera-devices"))
     if lower in ("list windows","pencereleri listele","ekranları listele"):return studio.plan(p,"displays",{})
     if lower in ("seçili pencereyi oku","read the text inside the selected window"):

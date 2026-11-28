@@ -63,3 +63,17 @@ class Ultimate(unittest.TestCase):
         try:self.assertEqual(context.history(other,"moon"),{})
         finally:other.db.close()
         with self.assertRaises(ValueError):context.prepare(self.p,"next")
+
+    def test_palm_requires_release_and_intentional_hold(self):
+        from raya.gestures import PalmGate
+        gate=PalmGate(1.2)
+        for t in (1,2,4,6):self.assertFalse(gate.update(t,4))
+        for t in (7,7.6):self.assertFalse(gate.update(t,0))
+        self.assertFalse(gate.update(8,4));self.assertTrue(gate.update(9.3,4))
+        self.assertFalse(gate.update(11,4));gate.update(12,None)
+        with self.assertRaises(ValueError):studio.validate("gesture",dict(studio.example("gesture"),mapping={"point":"cursor"}))
+
+    def test_voice_plans_local_command(self):
+        from raya.voice import propose_turn
+        with self.p.transaction():r=propose_turn(self.p,"Grafik çiz: 5, 8",[])
+        self.assertEqual(r["state"],"pending");self.act(r)

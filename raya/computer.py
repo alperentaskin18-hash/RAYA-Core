@@ -14,7 +14,7 @@ def validate_args(op, a):
         return
     if op in ("screen", "ocr"):
         require(
-            a.keys() == {"monitor", "box"}
+            (a.keys() == {"monitor", "box"} or op=="ocr" and a.keys()=={"monitor","box","language"} and a["language"] in ("tur","eng","tur+eng"))
             and type(a["monitor"]) is int
             and 1 <= a["monitor"] <= 32,
             "monitor required",
@@ -34,7 +34,7 @@ def validate_args(op, a):
         return
     require(
         a.keys() == {"window", "window_id", "action", "x", "y"}
-        and a["action"] in ("move", "click", "Left", "Right", "Up", "Down"),
+        and a["action"] in ("move", "click","scroll-up","scroll-down", "Left", "Right", "Up", "Down"),
         "unsupported input",
     )
     require(
@@ -173,33 +173,8 @@ def perform(p, op, a, check, emit):
             im = Image.frombytes("RGB", (w, h), shot.rgb)
             result = {"size": [w, h], "sha256": hashlib.sha256(shot.rgb).hexdigest()}
             if op == "ocr":
-                import io
-
-                buf = io.BytesIO()
-                im.save(buf, format="PNG")
-                proc = subprocess.Popen(
-                    ["tesseract", "stdin", "stdout"],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                )
-                try:
-                    payload = buf.getvalue()
-                    deadline = time.monotonic() + 15
-                    while True:
-                        check()
-                        require(time.monotonic() < deadline, "OCR timeout")
-                        try:
-                            output, _ = proc.communicate(payload, timeout=0.2)
-                            break
-                        except subprocess.TimeoutExpired:
-                            payload = None
-                    require(proc.returncode == 0, "local OCR failed")
-                    result["text"] = output.decode("utf-8", "replace")[:8192]
-                finally:
-                    if proc.poll() is None:
-                        proc.kill()
-                        proc.communicate()
+                from .document_ocr import recognize
+                result.update(recognize(im,a.get("language","eng"),check))
             elif emit and hasattr(emit, "preview"):
                 emit.preview(im)
             check()
@@ -258,19 +233,20 @@ def perform(p, op, a, check, emit):
         before = sample()
         check()
         pointer = mouse.Controller()
-        if a["action"] in ("move", "click"):
+        if a["action"] in ("move","click","scroll-up","scroll-down"):
             pointer.position = (x, y)
             require(
                 tuple(pointer.position) == (x, y) and target() == token,
                 "target changed",
             )
-            if a["action"] == "click":
+            if a["action"] != "move":
                 require(
                     under_pointer(token, x, y),
                     "another window covers the reviewed point",
                 )
                 check()
-                pointer.click(mouse.Button.left)
+                if a["action"]=="click":pointer.click(mouse.Button.left)
+                else:pointer.scroll(0,1 if a["action"]=="scroll-up" else -1)
         else:
             check()
             keyboard.Controller().tap(getattr(keyboard.Key, a["action"].lower()))

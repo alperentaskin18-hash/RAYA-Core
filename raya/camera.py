@@ -19,7 +19,7 @@ def validate_args(op, a):
         )
         return
     require(
-        a.keys() == {"device", "seconds", "analysis"},
+        {"device","seconds","analysis"} <= a.keys() <= {"device","seconds","analysis","resolution","fps"} and a.get("resolution","640x480") in ("320x240","640x480","1280x720") and a.get("fps",15) in (10,15,24,30),
         "expected device, seconds and analysis",
     )
     require(type(a["device"]) is int and 0 <= a["device"] <= 31, "invalid camera index")
@@ -34,15 +34,17 @@ def validate_args(op, a):
     )
 
 
-def _reader(index, out, done):
+def _reader(index, out, done,resolution,fps):
     import cv2
 
     cam = cv2.VideoCapture(index)
     try:
         if not cam.isOpened():
             raise ValueError(f"Kamera {index} açılamadı; aygıt ve izinleri denetleyin")
-        cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        width,height=map(int,resolution.split("x"))
+        cam.set(cv2.CAP_PROP_FPS,fps)
+        cam.set(cv2.CAP_PROP_FRAME_WIDTH,width)
+        cam.set(cv2.CAP_PROP_FRAME_HEIGHT,height)
         while not done.is_set():
             ok, frame = cam.read()
             if not ok:
@@ -114,13 +116,13 @@ def inventory(a, check):
     return {"devices": results}
 
 
-def frames(index, seconds, check):
+def frames(index, seconds, check,resolution="640x480",fps=15):
     import cv2  # Check installation before starting a device process.
 
     ctx = mp.get_context("spawn")
     out = ctx.Queue(2)
     done = ctx.Event()
-    proc = ctx.Process(target=_reader, args=(index, out, done), daemon=True)
+    proc = ctx.Process(target=_reader, args=(index, out, done,resolution,fps), daemon=True)
     deadline = time.monotonic() + seconds
     proc.start()
     try:
@@ -187,7 +189,7 @@ def perform(p, op, a, check, emit):
         require(not cascade.empty(), "OpenCV face cascade unavailable")
     gray = None
     seen = 0
-    with closing(frames(a["device"], a["seconds"], check)) as stream:
+    with closing(frames(a["device"], a["seconds"], check,a.get("resolution","640x480"),a.get("fps",15))) as stream:
         for frame in stream:
             gray, result = analyze(frame, gray, a["analysis"], cascade)
             seen += 1

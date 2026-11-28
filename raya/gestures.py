@@ -8,7 +8,7 @@ from .core import require
 
 def validate_args(op, a):
     require(
-        a.keys() == {"device", "seconds", "mapping", "mirror"}
+        {"device","seconds","mapping","mirror"}<=a.keys()<={"device","seconds","mapping","mirror","cursor_enabled","hold_ms"} and type(a.get("hold_ms",1200)) is int and 700<=a.get("hold_ms",1200)<=3500 and ("cursor" not in a["mapping"].values() or a.get("cursor_enabled") is True)
         and type(a["mirror"]) is bool,
         "invalid gesture session",
     )
@@ -56,6 +56,29 @@ def locate(frame, hue):
     return int(m["m10"] / m["m00"]), int(m["m01"] / m["m00"]), gaps
 
 
+class PalmGate:
+    def __init__(self,hold):
+        self.hold=hold
+        self.armed=False
+        self.neutral=None
+        self.open_since=None
+
+    def update(self,now,gaps):
+        if gaps is None:
+            self.armed=False;self.neutral=self.open_since=None
+        elif gaps<3:
+            self.open_since=None
+            if self.neutral is None:self.neutral=now
+            if now-self.neutral>=.4:self.armed=True
+        else:
+            self.neutral=None
+            if self.armed:
+                if self.open_since is None:self.open_since=now
+                if now-self.open_since>=self.hold:
+                    self.armed=False;self.open_since=None;return True
+        return False
+
+
 def perform(p, op, a, check, emit):
     import cv2
     import numpy as np
@@ -66,7 +89,8 @@ def perform(p, op, a, check, emit):
     last = 0
     count = 0
     tracked = 0
-    palm_since = None
+    gate=PalmGate(a.get("hold_ms",1200)/1000)
+    smooth=None
     monitor = pointer = None
     if "cursor" in a["mapping"].values():
         from mss import mss
@@ -80,7 +104,7 @@ def perform(p, op, a, check, emit):
             now = time.monotonic()
             if a["mirror"]:
                 frame = cv2.flip(frame, 1)
-            if now - start < 2 or not hues:
+            if now-start<2 or len(hues)<5:
                 hsv = cv2.cvtColor(frame[104:136, 144:176], cv2.COLOR_BGR2HSV)
                 valid = hsv[:, :, 0][hsv[:, :, 1] > 40]
                 if valid.size > 128:
@@ -90,16 +114,18 @@ def perform(p, op, a, check, emit):
                 continue
             found = locate(frame, np.median(hues))
             if found:
-                x, y, gaps = found
+                x,y,gaps=found
+                smooth=(x,y) if smooth is None else tuple(round(.6*prev+.4*cur) for prev,cur in zip(smooth,(x,y)))
+                x,y=smooth
                 tracked += 1
                 cv2.circle(frame, (x, y), 8, (0, 255, 255), 2)
                 if anchor is None or now - anchor[2] > 0.6:
                     anchor = (x, y, now)
                 dx = x - anchor[0]
-                palm_since = (palm_since or now) if gaps >= 3 else None
+                stop_gesture=gate.update(now,gaps)
                 gesture = (
                     "palm"
-                    if palm_since and now - palm_since > 0.6
+                    if stop_gesture
                     else "right"
                     if dx > 55
                     else "left"
@@ -127,7 +153,9 @@ def perform(p, op, a, check, emit):
                     anchor = None
                     count += 1
             else:
-                anchor = palm_since = None
+                anchor=smooth=None
+                gate.update(now,None)
+            cv2.putText(frame,"ACTIVE" if found else "SEARCH",(8,22),cv2.FONT_HERSHEY_SIMPLEX,.5,(0,255,255),1)
             camera.preview(emit, frame)
     require(hues, "No calibration sample; place palm inside the rectangle")
     return {"tracked": tracked, "actions": count, "ended": "timeout"}

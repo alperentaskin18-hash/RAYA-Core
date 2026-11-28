@@ -8,6 +8,7 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    "document-ocr":("document_ocr",["profile.media","ocr.local"],{"file":"page.png","language":"eng","rotation":0}),
     **{op:("context",["profile.write"],args) for op,args in {
         "memory-save":{"name":"project","text":"Proje bağlamı","category":"project","days":30},
         "memory-delete":{"name":"project"}, "conversation-select":{"name":"general"},
@@ -149,6 +150,9 @@ def example(op):
             keyframes=[[0, 0.16], [0.39, 0.52], [0.56, 0.52], [0.85, 0.76], [1, 0.76]],
             zoom=0.08,
         )
+    if op=="camera":cfg.update(resolution="640x480",fps=15)
+    if op=="ocr":cfg.update(language="eng")
+    if op=="gesture":cfg.update(cursor_enabled=False,hold_ms=1200)
     return cfg
 
 
