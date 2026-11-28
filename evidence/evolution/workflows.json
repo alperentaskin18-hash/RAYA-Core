@@ -1,0 +1,31 @@
+{
+  "backup": {
+    "before": "Yedek bulunamadı. Önce ‘Yedek al’ ile oluşturup dışa aktarın.",
+    "export": "snapshot.txt",
+    "snapshot_digest": "9f0fca7451d736a83d4aeb09742e4607a25e29108573559bf64de0ea355abc81",
+    "restored_preference": "Türkçe"
+  },
+  "failure_knowledge": [
+    {
+      "state": "verified",
+      "verified": true,
+      "previous_successes": 0
+    },
+    {
+      "state": "verified",
+      "verified": true,
+      "previous_successes": 1
+    }
+  ],
+  "learned_skill": {
+    "name": "health",
+    "observed_rss": 28889088,
+    "evidence": 2,
+    "denial": "denied"
+  },
+  "artifacts": {
+    "chart_sha256": "4ebf7cdd38350b60e87904db70af0f27e8a4d2fe19d9e4b891af6757db9470fc",
+    "transfer": "completed",
+    "notification": "Mola"
+  }
+}

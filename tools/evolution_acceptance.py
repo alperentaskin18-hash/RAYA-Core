@@ -291,6 +291,85 @@ def staging(p, folder):
     )
 
 
+def workflows(p, folder):
+    from raya import files, scheduler
+    from raya.reactor.services import command
+
+    def submit(text):
+        with p.transaction():
+            r = command(p, text)
+        with p.transaction():
+            receipt = decide(p, r["id"], r["digest"], True)
+        assert receipt["state"] == "completed", receipt.get("error")
+        return receipt["result"]
+
+    missing = approved(p, "backup-export", dict(name="snapshot"))
+    assert missing["state"] == "failed" and "Yedek bulunamadı" in missing["error"]
+    done(
+        p,
+        "memory-save",
+        dict(name="language", category="preference", text="Türkçe", days=0),
+    )
+    backup = done(p, "backup-create-export", dict(name="snapshot"))
+    body = backup["snapshot"]
+    done(p, "restore", dict(name="fresh", source="snapshot", sha256=body["sha256"]))
+    recovered = Profile(p.directory / "profiles" / "fresh")
+    try:
+        assert recovered.get("memory", "language")["text"] == "Türkçe"
+    finally:
+        recovered.db.close()
+    first = done(p, "evolution-repair", {})
+    done(p, "evolution-undo", {})
+    repeated = done(p, "evolution-repair", {})
+    assert (first["previous_successes"], repeated["previous_successes"]) == (0, 1)
+    for _ in range(2):
+        submit("Sistemi denetle")
+    denied = approved(p, "evolution-skill", dict(name="health"), False)
+    assert denied["state"] == "denied" and not p.get("evolution_methods", "health")
+    method = done(p, "evolution-skill", dict(name="health"))
+    rss = done(p, "evolution-use", dict(name="health"))["rss"]
+    assert rss > 0
+    chart = submit("Pasta grafik png: 7, 12, 3")
+    rule = submit("30 saniye sonra bildir: Mola")
+    scheduled = p.get("schedules", rule["schedule"])
+    notice = scheduler.tick(p, now=scheduled["at"])
+    assert [n["message"] for n in notice] == ["Mola"]
+    folder = folder / "selected"
+    folder.mkdir()
+    with p.transaction():
+        grant = files.pick_directory(p, folder)
+        r = files.proposal(
+            p, "file-copy", grant, chart["file"], source_sha256=chart["sha256"]
+        )
+    with p.transaction():
+        transfer = decide(p, r["id"], r["digest"], True)
+    assert (
+        transfer["state"] == "completed"
+        and hashlib.sha256((folder / chart["file"]).read_bytes()).hexdigest()
+        == chart["sha256"]
+    )
+    return dict(
+        backup=dict(
+            before=missing["error"],
+            export=backup["file"],
+            snapshot_digest=body["sha256"],
+            restored_preference="Türkçe",
+        ),
+        failure_knowledge=[first, repeated],
+        learned_skill=dict(
+            name=method["name"],
+            observed_rss=rss,
+            evidence=method["evidence_count"],
+            denial=denied["state"],
+        ),
+        artifacts=dict(
+            chart_sha256=chart["sha256"],
+            transfer=transfer["state"],
+            notification=notice[0]["message"],
+        ),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -304,6 +383,7 @@ def main():
             "hud",
             "staging",
             "live-fixture",
+            "workflows",
         ],
     )
     parser.add_argument("destination", type=Path)
@@ -332,17 +412,16 @@ def main():
         try:
             from evolution_live_fixture import exercise
 
-            result = (
-                exercise(p)
-                if args.case == "live-fixture"
-                else staging(p, folder)
-                if args.case == "staging"
-                else speech()
-                if args.case == "speech"
-                else spoken_task(p)
-                if args.case == "spoken"
-                else (source if args.case == "source" else ocr)(p, folder)
-            )
+            cases = {
+                "live-fixture": lambda: exercise(p),
+                "staging": lambda: staging(p, folder),
+                "speech": speech,
+                "spoken": lambda: spoken_task(p),
+                "source": lambda: source(p, folder),
+                "ocr": lambda: ocr(p, folder),
+                "workflows": lambda: workflows(p, folder),
+            }
+            result = cases[args.case]()
         finally:
             p.db.close()
     with (dest / (args.case + ".json")).open("x", encoding="utf8") as out:

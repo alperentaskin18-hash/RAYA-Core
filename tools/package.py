@@ -8,6 +8,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+EVOLUTION.md
+evidence/evolution/regression.json
+evidence/evolution/workflows.json
 evidence/evolution/live-dependencies.json
 evidence/evolution/live-fixture.json
 evidence/evolution/staging.json
