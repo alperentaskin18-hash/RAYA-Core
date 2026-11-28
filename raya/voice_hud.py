@@ -1,5 +1,6 @@
 """Consent-scoped voice session. Tk owns UI state; workers never call Tk."""
 
+import contextlib
 import json
 import queue
 import sys
@@ -7,7 +8,7 @@ import threading
 import time
 import tkinter as tk
 from collections import deque
-from tkinter import filedialog, messagebox, ttk
+from tkinter import messagebox, ttk
 
 from . import engine, voice, voice_audio
 from .core import Profile, decide
@@ -42,11 +43,20 @@ def _execute_request(directory, req, text, tag, events):
 
 
 def _play_reply(cfg, answer, tag, events):
-    voice_audio.playback(voice_audio.local_pcm(cfg, answer, tag), cfg["speaker"], tag)
+    def chunks():
+        first = True
+        with contextlib.closing(voice_audio.local_pcm(cfg, answer, tag)) as pcm:
+            for chunk in pcm:
+                yield chunk
+                if first and not tag.is_set():
+                    events.put((tag, "speaking", None))
+                    first = False
+
+    voice_audio.playback(chunks(), cfg, tag)
     events.put((tag, "played", None))
 
 
-def open_voice(root, profile, *, on_state=None, strict_only=False):
+def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False):
     # Only one voice session may own this HUD's devices.
     if "voice" in root.children:
         root.children["voice"].lift()
@@ -70,6 +80,7 @@ def open_voice(root, profile, *, on_state=None, strict_only=False):
     consent = False
     listening = False
     busy = ""
+    interrupted_until = 0.0
     held = threading.Event()
     closed = threading.Event()
     turn = threading.Event()
@@ -84,14 +95,22 @@ def open_voice(root, profile, *, on_state=None, strict_only=False):
 
     def state():
         if not closed.is_set():
-            value = busy or ("Listening" if listening else "Idle")
+            value = busy or (
+                "Interrupted"
+                if time.monotonic() < interrupted_until
+                else "Listening"
+                if listening
+                else "Idle"
+            )
             if status.get() != value:
                 status.set(value)
                 if on_state:
                     on_state(value)
 
     def interrupt():
-        nonlocal turn, busy, current, pending
+        nonlocal turn, busy, current, pending, interrupted_until
+        if busy or current or pending:
+            interrupted_until = time.monotonic() + 0.5
         turn.set()
         if current:
             req = profile.get("requests", current)
@@ -137,101 +156,29 @@ def open_voice(root, profile, *, on_state=None, strict_only=False):
             events.put((closed, kind, value))
 
     def preferences():
-        nonlocal gate
-        dialog = tk.Toplevel(panel)
-        dialog.title("Voice settings")
-        dialog.transient(panel)
-        dialog.grab_set()
-        try:
-            available = voice_audio.devices()
-        except (ImportError, OSError, RuntimeError):
-            available = []
-        fields = {}
-        choices = {
-            "language": ["en", "tr"],
-            "recognizer": ["pocketsphinx", "vosk"],
-            "synthesis": ["espeak", "piper", *voice.CLOUD],
-        }
-        labels = {
-            "language": "Language",
-            "wake": "Wake phrase",
-            "recognizer": "Recognizer",
-            "asr_model": "Vosk directory",
-            "synthesis": "Synthesizer",
-            "tts_model": "Piper model",
-            "voice": "Cloud voice ID",
-            "microphone": "Microphone",
-            "speaker": "Speaker",
-        }
-        for row, (name, label) in enumerate(labels.items()):
-            value = cfg[name]
-            options = choices.get(name)
-            if name in ("microphone", "speaker"):
-                channel = "inputs" if name == "microphone" else "outputs"
-                options = ["Default"] + [
-                    f"{d['index']} | {d['name']}" for d in available if d[channel]
-                ]
-                value = next(
-                    (d for d in options if d.split(" | ")[0] == str(value)),
-                    "Default" if value is None else str(value),
-                )
-            fields[name] = tk.StringVar(dialog, value=value)
-            ttk.Label(dialog, text=label).grid(row=row, column=0, sticky="w")
-            widget = (
-                ttk.Combobox(
-                    dialog, values=options, textvariable=fields[name], state="readonly"
-                )
-                if options
-                else ttk.Entry(dialog, textvariable=fields[name])
-            )
-            widget.grid(row=row, column=1, sticky="ew")
-            if name in ("asr_model", "tts_model"):
+        from .audio_settings import open_audio_settings
 
-                def browse(key=name):
-                    choose = (
-                        filedialog.askdirectory
-                        if key == "asr_model"
-                        else filedialog.askopenfilename
-                    )
-                    path = choose(parent=dialog)
-                    if path:
-                        fields[key].set(path)
-
-                ttk.Button(dialog, text="Browse", command=browse).grid(
-                    row=row, column=2
-                )
-        hands = tk.BooleanVar(dialog, value=cfg["hands_free"])
-        ttk.Checkbutton(dialog, text="Hands-free wake detection", variable=hands).grid(
-            row=len(labels), columnspan=2
-        )
-
-        def save():
+        def update_config(updated):
             nonlocal gate
-            patch = {k: v.get() for k, v in fields.items()}
-            try:
-                for key in ("microphone", "speaker"):
-                    patch[key] = (
-                        None
-                        if patch[key] == "Default"
-                        else int(patch[key].split(" | ")[0])
-                    )
-                with profile.transaction():
-                    updated = voice.configure(
-                        profile, dict(patch, hands_free=hands.get())
-                    )
-                cfg.update(updated)
-                gate = voice.WakeGate(cfg["wake"], cfg["language"])
-                dialog.destroy()
-            except (TypeError, ValueError) as exc:
-                messagebox.showerror("Voice settings", str(exc), parent=dialog)
+            cfg.update(updated)
+            gate = voice.WakeGate(cfg["wake"], cfg["language"])
 
-        ttk.Button(dialog, text="Save", command=save).grid(
-            row=len(labels) + 1, columnspan=2
-        )
+        open_audio_settings(panel, profile, update_config)
 
     def start():
         nonlocal consent, born
         if consent:
+            return
+        if "audio_settings" in panel.children:
+            panel.children["audio_settings"].lift()
+            detail.set("Önce ses ayarlarını kaydedip kapatın.")
+            return
+        if strict_only and any(
+            cfg[k] is not None and not cfg[k + "_id"] for k in ("microphone", "speaker")
+        ):
+            detail.set(
+                "Numarası kayıtlı ses aygıtını ayarlardan yeniden seçip kaydedin."
+            )
             return
         mode = (
             "continuous hands-free capture"
@@ -299,7 +246,12 @@ def open_voice(root, profile, *, on_state=None, strict_only=False):
                     raise ValueError("AI Merkezi: sıkı harcama politikası gerekli.")
             approve(req, text)
         except (ValueError, RuntimeError, OSError) as exc:
-            detail.set(str(exc))
+            if str(exc) == "no eligible primary route":
+                detail.set(
+                    "AI Merkezi: rota, katalog ve ücretsiz kullanım kanıtını kontrol edin. Yerel ses testleri ve yerel komutlar kullanılabilir."
+                )
+            else:
+                detail.set(str(exc))
 
     def receipt(data):
         nonlocal busy, current
@@ -325,7 +277,7 @@ def open_voice(root, profile, *, on_state=None, strict_only=False):
                     req = voice.propose_cloud(profile, answer)
                 approve(req, answer)
             else:
-                busy = "Speaking"
+                busy = "Thinking"
                 tag = turn
 
                 run(_play_reply, tag, dict(cfg), answer, tag, events)
@@ -336,6 +288,8 @@ def open_voice(root, profile, *, on_state=None, strict_only=False):
         if closed.is_set():
             return
         closed.set()
+        if on_wave:
+            on_wave(())
         if on_state:
             on_state("Idle")
         held.clear()
@@ -382,6 +336,10 @@ def open_voice(root, profile, *, on_state=None, strict_only=False):
                     )
                 elif kind == "microphone":
                     listening = value
+                    if not value:
+                        last_wave.clear()
+                        if on_wave:
+                            on_wave(())
                 elif kind == "partial":
                     if (
                         not cfg["hands_free"]
@@ -404,6 +362,8 @@ def open_voice(root, profile, *, on_state=None, strict_only=False):
                         detail.set("Review the transcript before sending.")
                 elif kind == "receipt":
                     receipt(value)
+                elif kind == "speaking":
+                    busy = "Speaking"
                 elif kind == "played":
                     busy = ""
                 elif kind == "error":
@@ -411,10 +371,16 @@ def open_voice(root, profile, *, on_state=None, strict_only=False):
                     busy = ""
                     if tag is closed:
                         listening = False
+                        last_wave.clear()
+                        if on_wave:
+                            on_wave(())
                         talk.configure(state="disabled")
                 state()
+            state()
             if last_wave:
                 points = last_wave.pop()
+                if on_wave and listening:
+                    on_wave(points)
                 width = max(1, canvas.winfo_width() - 1)
                 coords = [
                     n

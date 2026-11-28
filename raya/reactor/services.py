@@ -74,6 +74,8 @@ def snapshot(p):
     routes = {}
     for alias, r in cfg["routes"].items():
         catalog = p.get("cloud_catalog", alias, {})
+        if catalog.get("route") and catalog["route"] != cloud.binding(r):
+            catalog = {"reason": "Rota değişti; keşfi yenileyin"}
         ready = (
             statuses[alias]["state"] == "configured"
             and not cfg["offline"]

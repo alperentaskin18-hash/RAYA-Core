@@ -10,7 +10,7 @@ from .ai_settings import open_settings
 from .control import action
 
 
-def open_center(root, p, *, background=None):
+def open_center(root, p, *, background=None, changed=None):
     if "cloud" in root.children:
         root.children["cloud"].lift()
         return
@@ -124,10 +124,12 @@ def open_center(root, p, *, background=None):
                     return
                 params = json.loads(raw)
             if background:
+
                 def complete(value):
                     if panel.winfo_exists():
                         refresh()
                         show(value)
+
                 background(cmd, params, complete)
                 return
             with p.transaction():
@@ -154,9 +156,16 @@ def open_center(root, p, *, background=None):
             except (ValueError, OSError) as e:
                 messagebox.showerror("Credential", str(e), parent=panel)
 
-    ttk.Button(row, text="Routes", command=lambda: open_settings(panel, p)).pack(
-        side="left"
-    )
+    def routes_changed():
+        refresh()
+        if changed:
+            changed()
+
+    ttk.Button(
+        row,
+        text="Routes",
+        command=lambda: open_settings(panel, p, changed=routes_changed),
+    ).pack(side="left")
     ttk.Button(row, text="Store key", command=credential).pack(side="left")
     ttk.Button(
         row,

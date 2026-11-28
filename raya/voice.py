@@ -18,6 +18,9 @@ DEFAULT = dict(
     hands_free=False,
     microphone=None,
     speaker=None,
+    microphone_id="",
+    speaker_id="",
+    volume=100,
     recognizer="pocketsphinx",
     asr_model="",
     synthesis="espeak",
@@ -45,10 +48,23 @@ def configure(profile, patch):
             cfg[k] is None or type(cfg[k]) is int and 0 <= cfg[k] < 65536,
             "invalid device index",
         )
+        if k in patch and k + "_id" not in patch and patch[k] != settings(profile)[k]:
+            cfg[k + "_id"] = ""
+        identity = cfg[k + "_id"]
+        require(
+            isinstance(identity, str)
+            and len(identity) <= 1024
+            and (not identity or cfg[k] is not None and identity.isprintable()),
+            "invalid device identity",
+        )
+    require(
+        type(cfg["volume"]) is int and 0 <= cfg["volume"] <= 100,
+        "invalid playback volume",
+    )
     require(cfg["recognizer"] in ("vosk", "pocketsphinx"), "invalid recognizer")
     require(
         cfg["recognizer"] != "pocketsphinx" or cfg["language"] == "en",
-        "English PocketSphinx model required",
+        "Türkçe için Vosk ve yerel bir Türkçe model klasörü seçin. PocketSphinx yalnızca İngilizcedir.",
     )
     require(cfg["synthesis"] in ("piper", "espeak", *CLOUD), "invalid synthesizer")
     for k in ("asr_model", "tts_model"):
