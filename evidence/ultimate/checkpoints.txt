@@ -2,3 +2,4 @@ A: Connect bilingual commands, reviewed file transfer and embedded capability fo
 B: Add approved memory, context-aware conversations, specialist requests and receipt-based experience — focused tests passed.
 C: Add document OCR, scoped scrolling, camera modes and deliberate post-calibration gestures — focused tests passed.
 D: Plan bilingual film prompts and render validated multi-scene procedural projects — focused tests passed.
+E: Verify new-profile restores, manage skill versions, quiet notifications and render pressure — focused tests passed.

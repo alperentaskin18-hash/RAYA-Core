@@ -8,6 +8,11 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    **{op:("maintenance",[perm],args) for op,perm,args in (
+        ("backup","profile.backup",{"name":"snapshot"}),("restore","profile.restore",{"name":"recovered","source":"snapshot","sha256":""}),
+        ("notification-state","profile.write",{"name":"notification","read":True}),("quiet-hours","profile.write",{"start":22,"end":8}),
+        ("resource-mode","profile.write",{"mode":"low"}),("skill-rollback","skill.configure",{"name":"card"}),
+        ("skill-card","skill.configure",{"name":"card","skill":"local/reverse","category":"text","instructions":"Metni ters çevir","license":"Operator declaration required","version":1,"enabled":True}))},
     "project-save":("film",["profile.write"],{}),"project-render":("film",["local.render","profile.export"],{}),
     "document-ocr":("document_ocr",["profile.media","ocr.local"],{"file":"page.png","language":"eng","rotation":0}),
     **{op:("context",["profile.write"],args) for op,args in {

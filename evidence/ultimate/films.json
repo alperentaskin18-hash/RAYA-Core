@@ -1,0 +1,71 @@
+[
+  {
+    "prompt": "Create a 60-second stickman video about space",
+    "file": "moon-relay.mp4",
+    "frames": 1440,
+    "fps": 24,
+    "seconds": 60,
+    "size": [
+      1280,
+      720
+    ],
+    "sha256": "7f5fef5f1ccecdd6e0161b9d0d1439739db005ccaeb73c6554c0c0d0c316ece2",
+    "bytes": 3448658,
+    "seconds_to_render": 17.59,
+    "streams": [
+      {
+        "codec_type": "video",
+        "width": 1280,
+        "height": 720,
+        "duration": "60.000000",
+        "nb_frames": "1440"
+      }
+    ]
+  },
+  {
+    "prompt": "Create a 60-second vertical video about tides",
+    "file": "tidal-clocks.mp4",
+    "frames": 1440,
+    "fps": 24,
+    "seconds": 60,
+    "size": [
+      1080,
+      1920
+    ],
+    "sha256": "78b8d010e90dc7f2e4e4b3d61bb4b15d64c580f222bd41eb666ed310e6f5f96b",
+    "bytes": 4063485,
+    "seconds_to_render": 9.38,
+    "streams": [
+      {
+        "codec_type": "video",
+        "width": 1080,
+        "height": 1920,
+        "duration": "60.000000",
+        "nb_frames": "1440"
+      }
+    ]
+  },
+  {
+    "prompt": "Create a 30-second cinematic video about a storm",
+    "file": "rain-line.mp4",
+    "frames": 720,
+    "fps": 24,
+    "seconds": 30,
+    "size": [
+      1280,
+      720
+    ],
+    "sha256": "a374a0a55de60c8d003893bd67166e92beaf1b72db81940ce3dca9a0f3ecd025",
+    "bytes": 1037809,
+    "seconds_to_render": 23.98,
+    "streams": [
+      {
+        "codec_type": "video",
+        "width": 1280,
+        "height": 720,
+        "duration": "30.000000",
+        "nb_frames": "720"
+      }
+    ]
+  }
+]

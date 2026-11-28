@@ -20,6 +20,11 @@ def interpret(p,text,now=None):
     from . import context
     for prefix,fn in (("hafıza ara",context.search),("search memory",context.search),("sohbet ara",context.history),("model ara",context.catalogue)):
         if lower==prefix or lower.startswith(prefix+" "):return fn(p,raw[len(prefix):].strip())
+    if lower.startswith("yedek incele "):
+        from .maintenance import preview
+        return preview(p,raw.split()[-1])
+    if lower.startswith("yetenek ara "):
+        term=lower[12:];return {k:v for k,v in p.all("skill_cards").items() if term in str(v).lower()}
     if lower in ("işlem geçmişi","operation history"):return context.outcomes(p)
     if lower in ("öğrenilenler","saved approaches"):return p.all("experience")
     if lower.startswith(("hatırla:","remember:")):

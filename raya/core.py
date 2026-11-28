@@ -216,7 +216,7 @@ def plan_run(profile, key, argument):
         not any(v in argument for v in values(profile)), "protected value in command"
     )
     skill = profile.get("skills", key)
-    require(skill, "unknown skill")
+    require(skill and not skill.get("disabled"), "unknown or disabled skill")
     return propose(
         profile, "run", key, argument, digest(skill), skill["manifest"]["permissions"]
     )

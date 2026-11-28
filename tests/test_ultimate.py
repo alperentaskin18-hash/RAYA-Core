@@ -88,3 +88,24 @@ class Ultimate(unittest.TestCase):
         self.act(r)
         with self.p.transaction():r=command(self.p,"Render project moon-relay")
         self.assertEqual(r["content"]["destination"],"desktop")
+
+    def test_backup_restore_new_profile_and_digest(self):
+        self.op("memory-save",dict(name="topic",text="stone",category="fact",days=0))
+        result=self.op("backup",dict(name="test"))
+        self.op("restore",dict(source="test",sha256=result["sha256"],name="fresh"))
+        restored=Profile(self.p.directory/"profiles"/"fresh")
+        try:self.assertEqual(restored.get("memory","topic")["text"],"stone")
+        finally:restored.db.close()
+        with self.p.transaction():r=studio.plan(self.p,"restore",dict(source="test",sha256=result["sha256"],name="fresh"))
+        with self.p.transaction():self.assertEqual(decide(self.p,r["id"],r["digest"],True)["state"],"failed")
+
+    def test_quiet_delivery_and_read_state(self):
+        from raya.scheduler import tick
+        self.op("schedule",studio.example("schedule"))
+        import time
+        h=time.localtime().tm_hour
+        self.op("quiet-hours",dict(start=h,end=(h+1)%24))
+        self.assertTrue(tick(self.p)[0]["quiet"])
+        key=next(iter(self.p.all("notifications")))
+        self.op("notification-state",dict(name=key,read=True))
+        self.assertTrue(self.p.get("notifications",key)["read"])

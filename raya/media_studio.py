@@ -64,6 +64,9 @@ def render(p, op, a, check, frame, size, output_size=None, audio=None):
     exports.mkdir(mode=0o700, exist_ok=True)
     target = child(exports, a["name"] + "." + a["format"])
     require(not target.exists(), "export already exists")
+    import psutil
+    mode=p.get("resource_policy","active",{}).get("mode","balanced")
+    require(shutil.disk_usage(exports).free > 32*1024**2,"Free at least 32 MiB before rendering")
     fps = a["fps"]
     n = fps * a["seconds"]
     with tempfile.TemporaryDirectory(dir=exports) as tmp:
@@ -98,7 +101,7 @@ def render(p, op, a, check, frame, size, output_size=None, audio=None):
                     "-c:v",
                     "libx264",
                     "-threads",
-                    "2",
+                    "1" if mode=="low" else "2",
                     "-preset",
                     "veryfast",
                     "-crf",
@@ -117,6 +120,11 @@ def render(p, op, a, check, frame, size, output_size=None, audio=None):
         try:
             for i in range(n):
                 check()
+                if i%fps==0:
+                    import time
+                    deadline=time.monotonic()+8
+                    while psutil.virtual_memory().available<128*1024**2:
+                        check();require(time.monotonic()<deadline,"Render paused: insufficient free RAM");time.sleep(.1)
                 im = frame(i / fps, i / max(1, n - 1), a)
                 proc.stdin.write(im.tobytes())
             proc.stdin.close()
