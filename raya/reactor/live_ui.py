@@ -214,6 +214,7 @@ class LiveApp:
         weather_enabled = prefs["weather"] and not engine.config(profile)["offline"]
         self.data = services.snapshot(profile)
         self.voice_state = "Idle"
+        self.wave = ()
         self.data_at = 0
         self.operator = Operator(self)
         if os.name == "nt":
@@ -421,15 +422,91 @@ class LiveApp:
             min(2, self.previous_poll) if active else self.previous_poll
         )
 
-    def settings_window(self):
+    def settings_window(self, alias=None, adding=False):
         from ..ai_settings import open_settings
 
-        open_settings(self.root, self.profile)
+        open_settings(
+            self.root,
+            self.profile,
+            initial=alias,
+            adding=adding,
+            changed=lambda: self.refresh_data(force=True),
+        )
+
+    def provider_menu(self, alias, event):
+        from ..ai_settings import remove_route
+
+        def remove():
+            try:
+                if remove_route(self.root, self.profile, alias):
+                    self.refresh_data(force=True)
+            except ValueError as exc:
+                self.operator.error(exc)
+
+        def inspect(command):
+            params = {"route": alias}
+            route = engine.config(self.profile)["routes"].get(alias)
+            if route is None:
+                self.toast("Rota değişti. Sağlayıcı listesini yenileyin.")
+                return
+            if command == "cloud-quota" and route["provider"] == "omniroute":
+                key = simpledialog.askstring(
+                    "OmniRoute kotası",
+                    "Yönetim anahtarı kimliği (API anahtarı değil)",
+                    parent=self.root,
+                )
+                if not key:
+                    return
+                params["key_id"] = key
+
+            def result(record):
+                self.refresh_data(force=True)
+                if command == "cloud-discover" and isinstance(record, dict):
+                    self.operator.show(
+                        record.get("reason")
+                        or f"Katalog erişilebilir • {len(record.get('models', []))} model. Çıkarım izni ayrıca doğrulanır."
+                    )
+                else:
+                    self.operator.show(record)
+
+            self.operator.control(command, params, result)
+
+        menu = self.root.children.get("route_menu")
+        if menu is None:
+            menu = tk.Menu(self.root, name="route_menu", tearoff=False)
+        else:
+            menu.delete(0, "end")
+        menu.add_command(
+            label="Rotayı düzenle • model ve anahtar",
+            command=lambda: self.settings_window(alias),
+        )
+        menu.add_command(
+            label="Bağlantıyı test et / kataloğu yenile",
+            command=lambda: inspect("cloud-discover"),
+        )
+        menu.add_command(label="Kotayı yenile", command=lambda: inspect("cloud-quota"))
+        menu.add_separator()
+        menu.add_command(label="Rotayı kaldır…", command=remove)
+        menu.tk_popup(event.x_root, event.y_root)
+
+    def audio_settings(self):
+        from ..audio_settings import open_audio_settings
+
+        if "voice" in self.root.children:
+            self.toast("Ses ayarları için açık konuşma oturumunu kapatın.")
+            self.root.children["voice"].lift()
+            return
+        open_audio_settings(self.root, self.profile)
 
     def cloud_window(self):
         from ..cloud_hud import open_center
 
-        open_center(self.root, self.profile, background=self.operator.control)
+        open_center(
+            self.root,
+            self.profile,
+            background=self.operator.control,
+            changed=lambda: self.refresh_data(force=True),
+        )
 
     def navigate(self, name):
         if name not in [n[0] for n in v3.NAV]:
@@ -463,14 +540,7 @@ class LiveApp:
         self.canvas.delete("ui")
         self.text(1431, 38, "Yerel Core", 15, ICE, "center", True)
         self.text(178, 886, "Yerel izleme  |  Konuşma ve sonuçlar", 15, ICE)
-        for x in [1175, 1186, 1198, 1210, 1222, 1343, 1355, 1367, 1379, 1390]:
-            self.canvas.create_line(
-                *self.xy(x, 803),
-                *self.xy(x, 809),
-                fill="#26748b",
-                width=max(1, round(3 * self.s)),
-                tags="ui",
-            )
+        self.draw_wave(self.wave)
         if self.selected != "Ana Sayfa":
             return
         data = self.data
@@ -533,6 +603,7 @@ class LiveApp:
             679,
             {
                 "Idle": "Ses: boşta",
+                "Interrupted": "Kesildi",
                 "Thinking": "Düşünüyor",
                 "Speaking": "Konuşuyor",
                 "Listening": "Dinliyor",
@@ -700,6 +771,23 @@ class LiveApp:
             if self.weather.enabled and data["offline"]:
                 self.weather.configure(self.weather.city, False)
 
+    def draw_wave(self, samples):
+        if self.closed:
+            return
+        self.wave = samples
+        self.canvas.delete("input_wave")
+        xs = (1175, 1186, 1198, 1210, 1222, 1343, 1355, 1367, 1379, 1390)
+        for i, x in enumerate(xs):
+            group = samples[i * len(samples) // 10 : (i + 1) * len(samples) // 10]
+            height = 3 + 17 * max(map(abs, group), default=0) / 32768
+            self.canvas.create_line(
+                *self.xy(x, 806 - height),
+                *self.xy(x, 806 + height),
+                fill=CY if height > 3 else "#26748b",
+                width=max(1, round(3 * self.s)),
+                tags="input_wave",
+            )
+
     def voice_changed(self, state):
         if self.closed:
             return
@@ -798,8 +886,16 @@ class LiveApp:
         elif 1438 < x < 1518 and 779 < y < 834:
             self.submit()
         elif 1245 < x < 1321 and 769 < y < 844:
+            if "audio_settings" in self.root.children:
+                self.root.children["audio_settings"].lift()
+                self.toast("Konuşmadan önce ses ayarlarını kapatın.")
+                return
             open_voice(
-                self.root, self.profile, on_state=self.voice_changed, strict_only=True
+                self.root,
+                self.profile,
+                on_state=self.voice_changed,
+                on_wave=self.draw_wave,
+                strict_only=True,
             )
         elif y < 60 and 369 < x < 1286:
             for n, ic, l, r in v3.NAV:
@@ -817,6 +913,17 @@ class LiveApp:
         elif 1578 < x < 1598 and y < 40:
             self.set_full(False)
             self.root.iconify()
+        elif self.selected == "Ana Sayfa" and 446 <= x <= 485 and 365 <= y <= 402:
+            self.settings_window(adding=True)
+        elif self.selected == "Ana Sayfa" and 460 <= x <= 488 and 409 <= y <= 550:
+            for index, center in enumerate((430, 479, 528)):
+                if abs(y - center) <= 20:
+                    aliases = list(self.data["routes"])
+                    if index < len(aliases):
+                        self.provider_menu(aliases[index], e)
+                    else:
+                        self.settings_window(adding=True)
+                    break
         elif self.selected != "Ana Sayfa" and 74 < y < 755:
             self.pages.click(x, y)
         elif self.selected == "Ana Sayfa" and 20 < x < 496 and 89 < y < 344:

@@ -405,7 +405,9 @@ class Pages:
         ):
             self.text(853, 252 + i * 42, k, 16, MUT)
             self.text(1598, 252 + i * 42, val, 16, WHITE, anchor="e")
-        self.panel(829, 451, 1623, 735, "KLAVYE KISAYOLLARI")
+        self.panel(829, 451, 1623, 735, "SES VE KONUŞMA AYARLARI")
+        self.button((853, 515, 1598, 559), "Ses ve Konuşma Ayarları", self.a.audio_settings)
+        self.text(853, 592, "Klavye kısayolları", 16, WHITE, True)
         for i, (k, v) in enumerate(
             [
                 ("F11", "Tam ekran geçişi"),
@@ -416,8 +418,9 @@ class Pages:
                 ("ESC", "Tam ekrandan çık / kapat"),
             ]
         ):
-            self.text(853, 521 + i * 34, k, 15, ICE, True)
-            self.text(1110, 521 + i * 34, v, 15, MUT)
+            x = 853 + (i // 3) * 368
+            self.text(x, 628 + (i % 3) * 33, k, 15, ICE, True)
+            self.text(x + 104, 628 + (i % 3) * 33, v, 15, MUT)
 
     def click(self, x, y):
         for (l, t, r, b), fn in self.actions:

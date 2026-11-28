@@ -3,11 +3,35 @@
 import tkinter as tk
 from tkinter import simpledialog, ttk, messagebox
 
-from . import engine, vault
+from . import cloud, engine, vault
 from .ai_protocol import HOSTS, LOCAL
 
 
-def open_settings(root, profile):
+def remove_route(root, profile, name):
+    original = engine.config(profile)["routes"].get(name)
+    if original is None or not messagebox.askyesno(
+        "Rotayı kaldır",
+        f"{name} rotası kaldırılsın mı? Kayıtlı anahtar korunur.",
+        parent=root,
+    ):
+        return False
+    with profile.transaction():
+        cfg = engine.config(profile)
+        if cfg["routes"].get(name) != original:
+            raise ValueError("Rota değişti. Listeyi yenileyin.")
+        routes = dict(cfg["routes"])
+        del routes[name]
+        engine.configure(
+            profile,
+            dict(
+                routes=routes,
+                preferred=("auto" if cfg["preferred"] == name else cfg["preferred"]),
+            ),
+        )
+    return True
+
+
+def open_settings(root, profile, *, initial=None, adding=False, changed=None):
     window = tk.Toplevel(root)
     window.title("AI providers")
     box = ttk.Frame(window, padding=12)
@@ -15,16 +39,18 @@ def open_settings(root, profile):
     box.columnconfigure(1, weight=1)
     cfg = engine.config(profile)
     routes = dict(cfg["routes"])
-    alias = tk.StringVar(value=next(iter(routes), "local"))
-    provider = tk.StringVar()
-    model = tk.StringVar()
-    port = tk.StringVar()
-    context = tk.StringVar()
-    features = {name: tk.BooleanVar() for name in sorted(engine.FEATURES)}
-    offline = tk.BooleanVar(value=cfg["offline"])
-    preferred = tk.StringVar(value=cfg["preferred"])
+    alias = tk.StringVar(
+        window, value="" if adding else initial or next(iter(routes), "local")
+    )
+    provider = tk.StringVar(window)
+    model = tk.StringVar(window)
+    port = tk.StringVar(window)
+    context = tk.StringVar(window)
+    features = {name: tk.BooleanVar(window) for name in sorted(engine.FEATURES)}
+    offline = tk.BooleanVar(window, value=cfg["offline"])
+    preferred = tk.StringVar(window, value=cfg["preferred"])
     limits = {
-        key: tk.StringVar(value=str(cfg[key]))
+        key: tk.StringVar(window, value=str(cfg[key]))
         for key in ("max_output_tokens", "budget", "retries")
     }
 
@@ -45,14 +71,14 @@ def open_settings(root, profile):
 
     picker = field(0, "Route name", alias, list(routes), True)
     service = field(1, "Provider", provider, list(HOSTS))
-    field(2, "Model ID", model)
+    models = field(2, "Model ID • listeden seçin veya yazın", model, [], True)
     port_field = field(3, "Loopback port", port)
     field(4, "Context token limit", context)
     options = ttk.Frame(box)
     options.grid(row=5, columnspan=2)
     for name, var in features.items():
         ttk.Checkbutton(options, text=name.title(), variable=var).pack(side="left")
-    default = field(7, "Preferred route", preferred, ["auto", *routes], True)
+    field(7, "Preferred route", preferred, ["auto", *routes], True)
     field(8, "Output token limit", limits["max_output_tokens"])
     field(9, "Request token budget", limits["budget"])
     field(10, "Retries per route", limits["retries"])
@@ -76,6 +102,7 @@ def open_settings(root, profile):
         )
 
     def update_port(*_):
+        models.configure(values=())
         port_field.configure(
             state="normal" if provider.get() in (*LOCAL, "omniroute") else "disabled"
         )
@@ -92,6 +119,9 @@ def open_settings(root, profile):
         provider.set(route["provider"])
         model.set(route["model"])
         update_port()
+        catalog = profile.get("cloud_catalog", alias.get(), {})
+        if alias.get() in routes and catalog.get("route") == cloud.binding(route):
+            models.configure(values=[m["id"] for m in catalog.get("models", [])])
         if "port" in route:
             port.set(str(route["port"]))
         context.set(str(route.get("context_tokens", 32768)))
@@ -112,6 +142,8 @@ def open_settings(root, profile):
 
     def save():
         try:
+            if adding and (not alias.get() or alias.get() in cfg["routes"]):
+                raise ValueError("Yeni rota için benzersiz bir ad girin.")
             updated = dict(routes)
             if alias.get():
                 updated[alias.get()] = route_fields()
@@ -127,12 +159,21 @@ def open_settings(root, profile):
                 if any(vault.contains(data, v) for v in vault.values(profile)):
                     raise ValueError("protected value in settings")
                 engine.configure(profile, data)
+            if changed:
+                changed()
             window.destroy()
         except (ValueError, TypeError, KeyError) as exc:
             messagebox.showerror("Settings", str(exc), parent=window)
 
     def credential():
         name = provider.get()
+        if name == "chatgpt":
+            messagebox.showinfo(
+                "ChatGPT",
+                "AI Merkezi üzerinden kayıtlı hesabınızla oturum açın.",
+                parent=window,
+            )
+            return
         if name in LOCAL:
             messagebox.showinfo(
                 "Provider key", "Loopback providers do not use API keys.", parent=window
@@ -143,35 +184,43 @@ def open_settings(root, profile):
         )
         if value:
             try:
+                slot = cloud.key_name(
+                    {"provider": name, "credential": extra["credential"].get()}
+                )
+                if vault.read_secret(profile, slot) and not messagebox.askyesno(
+                    "Anahtar", "Bu kayıtlı anahtar değiştirilsin mi?", parent=window
+                ):
+                    return
                 with profile.transaction():
                     vault.store(
                         profile,
-                        "ai-"
-                        + name
-                        + (
-                            "-" + extra["credential"].get()
-                            if extra["credential"].get()
-                            else ""
-                        ),
+                        slot,
                         value,
                     )
+                if changed:
+                    changed()
             except (ValueError, OSError) as exc:
                 messagebox.showerror("Credential", str(exc), parent=window)
 
     def remove():
-        routes.pop(alias.get(), None)
-        if preferred.get() == alias.get():
-            preferred.set("auto")
-        alias.set(next(iter(routes), ""))
-        picker.configure(values=list(routes))
-        default.configure(values=["auto", *routes])
-        load()
+        try:
+            if remove_route(window, profile, alias.get()):
+                if changed:
+                    changed()
+                window.destroy()
+        except ValueError as exc:
+            messagebox.showerror("Rotayı kaldır", str(exc), parent=window)
 
+    if adding:
+        picker.configure(values=())
+    if initial:
+        picker.configure(state="readonly")
     service.bind("<<ComboboxSelected>>", update_port)
     picker.bind("<<ComboboxSelected>>", load)
     load()
     buttons = ttk.Frame(box)
     buttons.grid(row=12, columnspan=2, sticky="ew")
     ttk.Button(buttons, text="Store API key", command=credential).pack(side="left")
-    ttk.Button(buttons, text="Remove route", command=remove).pack(side="left")
+    if not adding:
+        ttk.Button(buttons, text="Remove route", command=remove).pack(side="left")
     ttk.Button(buttons, text="Save settings", command=save).pack(side="right")

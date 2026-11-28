@@ -1,6 +1,6 @@
 # Voice sessions
 
-Open **Voice** in `raya hud`. **Settings** selects a language, wake phrase, input/output devices and backends. **Enable session** asks for five minutes of local microphone and speaker access. The default is push-to-talk. Hold the button, speak, release, inspect or correct the transcript and click **Review turn**. The approval dialog shows the exact operation and destination. **Interrupt** stops the current reply. **End session** releases the microphone and clears the window's conversation history.
+In `python -m raya hud`, open **Ayarlar → Ses ve Konuşma Ayarları** to choose devices, language, wake phrase and local backends. The Home microphone opens the reviewed voice session. **Enable session** asks for five minutes of local microphone and speaker access. The default is push-to-talk. Hold the button, speak, release, inspect or correct the transcript and click **Review turn**. The approval dialog shows the exact operation and destination. **Interrupt** stops the current reply. **End session** releases the microphone and clears the window's conversation history.
 
 ## Install and configure
 
@@ -24,13 +24,33 @@ raya voice-config '{"synthesis":"piper","tts_model":"/models/trusted-voice.onnx"
 
 Use `null` for the system-default device. Reopen the session after changing preferences. The RMS threshold defaults to 350 in signed 16-bit PCM units. Adjust `threshold` and `silence_ms` for the room. Capture uses 20 ms blocks, up to 160 ms of pre-roll, a 600 ms default silence endpoint and a 15-second maximum utterance. An overrun or missing device reports an error. Restart the session after correcting the cause.
 
+## Physical Windows audio acceptance
+
+Use the development branch and the same Python interpreter for installation and launch. An optional separate profile keeps device experiments away from your usual settings.
+
+```powershell
+git clone --branch development/day-08-reactor-hud https://github.com/alperentaskin18-hash/RAYA-Core.git RAYA-audio
+cd RAYA-audio
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install ".[voice]"
+.\.venv\Scripts\python.exe -m raya voice-devices
+.\.venv\Scripts\python.exe -m raya hud
+```
+
+1. In Windows **Settings → Privacy & security → Microphone**, allow desktop apps to access the microphone. Connect the desired USB or Bluetooth headset. In **Ayarlar → Ses ve Konuşma Ayarları**, click **Aygıtları yenile**. Choose a specific input and output or deliberately choose **Sistem varsayılanı**. The Windows audio host is shown beside each device.
+2. Start at 25% output volume. Click **Hoparlörü test et** and verify the short 440 Hz tone comes from the selected speaker. Click **Mikrofonu test et** and decline. Click it again, consent, speak, and check the input meter. **Testi durdur** stops early. Both checks work offline without speech models. Adjust the RMS threshold downward for quieter speech.
+3. Select **English / pocketsphinx** or **Türkçe / vosk**. For Turkish, obtain a licensed Turkish Vosk model yourself, unpack it and select its model directory. For local replies choose **espeak** with espeak-ng.exe on PATH, or **piper** with a local ONNX voice and its matching JSON. Set the wake phrase and **Bas-konuş** or **Eller serbest**. Click **Kaydet**, close, and reopen to verify the choices.
+4. Unplug the selected input and refresh. Its saved entry should show disconnected or requiring reselection. A microphone test must refuse it. Reconnect, refresh, explicitly select the input and save. Older profiles containing only a device number also need one explicit reselection.
+5. Close settings and click the Home microphone. **Enable session** asks for consent. Hold **Hold to talk**, speak, and release. In hands-free mode use the saved wake phrase. Verify the Home waveform moves with input. Review the transcript and try the local command “copy audio test” or “panoya kopyala ses testi”. Decline the first approval and verify the clipboard is unchanged. Approve only if copying this text is intended.
+6. If you already have a verified zero-cost route, review a conversational turn and inspect the exact destination before approving. Verify local reply playback on the selected speaker, then press **Interrupt** during a longer reply. Without an eligible route, expect a routing error. End the session and verify the microphone is released. Record Windows version, driver/host, selected devices and each observation. Only the operator can confirm what was heard or captured on physical hardware.
+
 ## Conversation and privacy
 
 Configure a DAY_05 model route before sending conversational turns. The proposal includes the transcript and up to four earlier approved question/answer pairs from this window. Review of a turn creates a local receipt even if subsequently denied. Raw audio, background transcripts and partial hypotheses have no application recording path. The waveform shows recent microphone samples. Headsets reduce acoustic feedback. There is no acoustic echo canceller.
 
 Hands-free keeps local input open after consent. A recognized wake phrase can prefix a command or arm the next utterance for five seconds. A partial wake phrase during a reply interrupts generation or playback. In push-to-talk mode pressing the button interrupts immediately. Recognition errors can miss wakes or cause false activations. Transcribed text cannot approve a request. An exact `open https://…` / `adres aç https://…` or `copy …` / `panoya kopyala …` creates a separate browser or clipboard approval. Other speech can produce a reviewed text-generation proposal. Synthesis consumes a completed approved reply and streams PCM blocks to the selected speaker.
 
-Local recognition always processes microphone audio on the device. Local synthesis uses a separate eSpeak NG or Piper process. Optional OpenAI or ElevenLabs synthesis sends the specific **reply text** to the provider after a second approval. Cloud speech requires an unlocked profile with explicitly selected legacy billing. Enable cloud access in DAY_05 settings, select the synthesizer and a valid cloud voice ID, then store a key with `raya secret-set ai-openai` or `raya secret-set voice-elevenlabs`. Cloud quotas, plan limits and charges depend on the account. Offline mode blocks cloud speech. Cancelling playback can leave processing already accepted by a remote service.
+Local recognition always processes microphone audio on the device. Local synthesis uses a separate eSpeak NG or Piper process. The REACTOR voice interface offers local synthesis and blocks cloud speech. In the legacy interface optional OpenAI or ElevenLabs synthesis sends the specific **reply text** to the provider after a second approval. Cloud speech requires an unlocked profile with explicitly selected legacy billing. Enable cloud access in DAY_05 settings, use the legacy CLI voice configuration to select the synthesizer and a valid cloud voice ID, then store a key with `raya secret-set ai-openai` or `raya secret-set voice-elevenlabs`. Cloud quotas, plan limits and charges depend on the account. Offline mode blocks cloud speech. Cancelling playback can leave processing already accepted by a remote service.
 
 ## Verification
 

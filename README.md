@@ -38,7 +38,9 @@ GUI verification uses a synthetic profile, real Core skill execution and a Linux
 
 ## Voice
 
-Open the microphone control in the REACTOR command bar for push-to-talk or local wake detection, live transcription and reviewed provider replies. English and Turkish backends, device selection and offline installation are described in the [voice guide](VOICE.md).
+The Home provider panel’s **+** opens a new route. Each configured row’s **⋮** menu opens its editor, runs read-only catalog discovery, refreshes quota or confirms removal. After discovery, choose a listed model in the route editor. Keys are entered through the masked vault dialog.
+
+Select **Ayarlar → Ses ve Konuşma Ayarları** to refresh devices and test your microphone or speaker locally. Open the microphone control in the REACTOR command bar for push-to-talk or local wake detection, live transcription and reviewed provider replies. English and Turkish backends, device selection and offline installation are described in the [voice guide](VOICE.md).
 
 ## AI providers
 

@@ -12,6 +12,9 @@ raya/reactor/__init__.py raya/reactor/live_ui.py raya/reactor/pages.py raya/reac
 raya/reactor/raya_hud.py raya/reactor/services.py raya/reactor/weather.py
 raya/reactor/reference.png raya/reactor/reactor_art.png raya/reactor/reactor_clean.png
 tools/reactor_acceptance.py tests/test_reactor.py
+raya/audio_settings.py tests/test_audio_center.py
+evidence/day08-1/01-provider-menu.png evidence/day08-1/02-provider-editor.png
+evidence/day08-1/03-settings.png evidence/day08-1/04-audio-center.png
 evidence/day08/01-home.png evidence/day08/02-skills.png evidence/day08/03-tasks.png
 evidence/day08/04-ai.png evidence/day08/05-workflows.png evidence/day08/06-security.png
 evidence/day08/07-settings.png evidence/day08/measurements.json
