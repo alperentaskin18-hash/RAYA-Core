@@ -66,3 +66,18 @@ class Studio(unittest.TestCase):
         try:self.assertFalse(tick(other,139));self.assertEqual(len(tick(other,140)),1)
         finally:other.db.close()
         self.assertEqual(len(self.p.all("notifications")),2)
+
+    def test_flow_checkpoint_and_rollback(self):
+        from raya.flows import control
+        spec=studio.CATALOG["workspace"][2]
+        a={"name":"build","scope":["profile.write"],"steps":[{"operation":"workspace","arguments":spec}]}
+        self.assertEqual(control(self.p,"flow-dry-run",a)["effects"],0)
+        self.run_op("flow-create",a)
+        def act(cmd):
+            with self.p.transaction():return control(self.p,"flow-"+cmd,{"name":"build"})
+        pending=act("next")["approval"];act("pause")
+        self.assertEqual(self.p.get("requests",pending["id"])["state"],"cancelled")
+        act("resume");r=act("next")["approval"];self.accept(r)
+        self.assertEqual(act("status")["workflow"]["state"],"completed")
+        self.run_op("flow-rollback",{"name":"build","request":r["id"]})
+        self.assertIsNone(self.p.get("workspaces","project"))

@@ -4,3 +4,4 @@ D11 — Bounded camera preview and local motion, face and brightness analysis. F
 D12 — Calibrated gesture tracking, cursor and HUD navigation mappings. Focused suite passed.
 D13 — Execute and verify bounded specialist dependency graphs. Focused suite passed.
 D14 — Persist notification schedules, resource edges and restart catch-up. Focused suite passed.
+D15 — Scoped workflow checkpoints, pause, emergency stop and guarded rollback. Focused suite passed.

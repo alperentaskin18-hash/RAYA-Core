@@ -118,6 +118,20 @@ def open_studio(app):
         app.operator.choose("Çalışma alanı",[(k,k) for k in specs],lambda k:show_workspace(app,specs[k]))
     ttk.Button(w,text="Kayıtlı çalışma alanları",command=opened).pack(fill="x")
     ttk.Button(w,text="Bildirim geçmişi",command=lambda:app.operator.show(studio.command(app.profile,"studio-notifications",{}))).pack(fill="x")
+    def flow(command):
+        from .flows import control
+        def choose(name):
+            try:
+                with app.profile.transaction(): result=control(app.profile,command,{"name":name})
+                r=result.get("approval")
+                if r and r["state"]=="pending":
+                    app.operator.inspect(r["request_id"])
+                else:app.operator.show(result["workflow"])
+            except ValueError as exc:app.operator.error(exc)
+        app.operator.choose("İş akışı",[(k,k) for k in app.profile.all("flows")],choose)
+    row=ttk.Frame(w);row.pack()
+    for label,cmd in (("Sonraki adım","flow-next"),("Duraklat","flow-pause"),("Sürdür","flow-resume"),("İptal","flow-cancel")):
+        ttk.Button(row,text=label,command=lambda c=cmd:flow(c)).pack(side="left")
     def halt():
         with app.profile.transaction(): studio.halt(app.profile)
         app.toast("Stüdyo işlemleri durduruldu")

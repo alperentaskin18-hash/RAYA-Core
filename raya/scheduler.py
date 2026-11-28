@@ -13,7 +13,7 @@ def validate_args(op,a):
     else:
         require(a.keys()=={"name","message","kind","at","interval","threshold"},"invalid rule fields")
         text_field(a["message"],"notification",160)
-        require(a["kind"] in ("reminder","deadline","ram","goal-completed"),"invalid trigger")
+        require(a["kind"] in ("reminder","deadline","ram","task-verified"),"invalid trigger")
         require(type(a["at"]) is int and 0<=a["at"]<=4_102_444_800,"invalid UTC timestamp")
         require(type(a["interval"]) is int and (a["interval"]==0 or 10<=a["interval"]<=31_536_000),"invalid recurrence")
         require(type(a["threshold"]) is int and 1<=a["threshold"]<=100,"invalid resource threshold")
@@ -32,7 +32,7 @@ def perform(p,op,a,check,emit):
 
 
 def completed(p):
-    return p.db.execute("SELECT count(*) FROM objects WHERE kind='goals' AND json_extract(value,'$.state')='completed'").fetchone()[0]
+    return p.db.execute("SELECT count(*) FROM objects,json_each(objects.value,'$.tasks') AS task WHERE kind='goals' AND json_extract(task.value,'$.state')='verified'").fetchone()[0]
 
 
 def tick(p,now=None,ram=None):
@@ -51,7 +51,7 @@ def tick(p,now=None,ram=None):
                 rule["edge"]=high
                 if not high:
                     p.put("schedules",key,rule);continue
-            elif rule["kind"]=="goal-completed":
+            elif rule["kind"]=="task-verified":
                 n=completed(p)
                 if n==rule["seen"]:continue
                 increased=n>rule["seen"];rule["seen"]=n

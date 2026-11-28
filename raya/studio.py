@@ -9,6 +9,8 @@ from .core import digest, identifier, propose, require, text_field
 
 # Every selectable operation names a trusted module and its exact permission set.
 CATALOG = {
+    "flow-create": ("flows",["workflow.write"],{"name":"brief","scope":["local.compute"],"steps":[{"operation":"agents","arguments":{"text":"Yerel görev. Sonucu incele.","budget":12000}}]}),
+    "flow-rollback": ("flows",["profile.rollback"],{"name":"brief","request":"receipt-id"}),
     "schedule": ("scheduler",["profile.write","notification.local"],{"name":"reminder","message":"Mola zamanı","kind":"reminder","at":0,"interval":0,"threshold":85}),
     "schedule-remove": ("scheduler",["profile.write"],{"name":"reminder"}),
     "agents": ("agents",["local.compute"],{"text":"RAYA runs locally. Every sensitive action requires review.","budget":12000}),
@@ -88,9 +90,19 @@ def execute(p,req,emit,stop):
             raise Cancelled("İşlem durduruldu")
     check()
     if op=="workspace":
-        p.put("workspaces",a["name"],a)
+        with p.transaction():
+            check()
+            name=a["name"]
+            p.put("workspace_undo",req["request_id"],{"previous":p.get("workspaces",name),"revision":p.get("workspace_revision",name)})
+            p.put("workspaces",name,a)
+            p.put("workspace_revision",name,req["request_id"])
         return {"workspace":a["name"]}
-    return module.perform(p,op,a,check,emit)
+    try:
+        return module.perform(p,op,a,check,emit)
+    except (Cancelled,ValueError,OSError,ImportError,RuntimeError):
+        raise
+    except Exception as exc:
+        raise ValueError(f"{op}: {type(exc).__name__}: {str(exc)[:250]}") from exc
 
 
 def command(p,cmd,a):
