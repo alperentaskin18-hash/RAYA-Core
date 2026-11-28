@@ -38,6 +38,9 @@ def execute(directory, ident, fingerprint, allow, out, stopping, muted=None):
             if out.qsize() < 2
             else None
         )
+        emit.review_local = lambda request: out.put(
+            ("local-review", (ident, request)), timeout=1
+        )
         emit.preview = preview
         emit.muted = muted
         with p.transaction():
@@ -68,6 +71,7 @@ class Operator:
         self.window = None
         self.thread = None
         self.proc = None
+        self.nested = None
         self.output = queue.Queue(maxsize=64)
         self.stopping = threading.Event()
         self.muted = threading.Event()
@@ -161,7 +165,7 @@ class Operator:
                     if r["id"] != self.existing_request:
                         self.owned.add(r["id"])
 
-    def inspect(self, ident):
+    def inspect(self, ident, parent_session=None):
         req = self.p.get("requests", ident)
         if not req:
             return
@@ -203,6 +207,35 @@ class Operator:
         view.configure(state="disabled")
 
         def choose(allow):
+            if parent_session is not None:
+                parent = self.p.get("requests", parent_session, {})
+                if (
+                    self.active != parent_session
+                    or parent.get("state") != "in_progress"
+                    or parent.get("destination") != "gemini-live"
+                    or self.nested is not None
+                    or req["operation"] != "studio"
+                    or req["destination"]
+                    not in ("chart-export", "ocr-check", "evolution-health")
+                ):
+                    return self.a.toast(
+                        "Canlı oturum etkin değil veya başka bir inceleme sürüyor."
+                    )
+                dlg.destroy()
+                self.nested = threading.Thread(
+                    target=review_local,
+                    args=(
+                        self.p.directory,
+                        ident,
+                        req["digest"],
+                        allow,
+                        self.output,
+                        self.stopping,
+                    ),
+                    name="reactor-live-local",
+                )
+                self.nested.start()
+                return
             if self.thread or self.proc:
                 return self.a.toast("Önce çalışan işlemi tamamlayın.")
             dlg.destroy()
@@ -321,7 +354,22 @@ class Operator:
                 kind, value = self.output.get_nowait()
             except queue.Empty:
                 break
-            if kind == "navigate":
+            if kind == "local-review":
+                parent, receipt = value
+                self.owned.add(receipt)
+                if self.active == parent:
+                    self.inspect(receipt, parent_session=parent)
+            elif kind == "local-result":
+                receipt, outcome = value
+                self.show(outcome)
+                self.owned.discard(receipt)
+                from ..presentation import preview
+
+                try:
+                    preview(self.a, self.p.get("requests", receipt, {}))
+                except (ValueError, OSError) as exc:
+                    self.error(exc)
+            elif kind == "navigate":
                 from .raya_hud import NAV
 
                 names = [row[0] for row in NAV]
@@ -421,7 +469,12 @@ class Operator:
                                     self.inspect(transfer["id"])
                                 except (ValueError, OSError) as exc:
                                     self.error(exc)
-        if self.thread and (self.thread.is_alive() or not self.output.empty()):
+        if self.nested and not self.nested.is_alive():
+            self.nested.join()
+            self.nested = None
+        if self.nested or (
+            self.thread and (self.thread.is_alive() or not self.output.empty())
+        ):
             self.schedule()
         else:
             if (
@@ -538,15 +591,42 @@ class Operator:
                     engine.cancel(self.p, self.active)
         if self.thread:
             self.thread.join()
+        if self.nested:
+            self.nested.join()
         while not self.output.empty():
             kind, value = self.output.get_nowait()
             if kind == "result":
                 self.track(value)
+            elif kind == "local-review":
+                self.owned.add(value[1])
         with self.p.transaction():
             for i in self.owned:
                 r = self.p.get("requests", i)
                 if r and r["state"] == "pending":
                     services.cancel(self.p, i)
+
+
+def review_local(directory, ident, fingerprint, allow, out, stop):
+    """The separately approved host operation has its own connection and no Tk objects."""
+    p = Profile(directory)
+    try:
+        with p.transaction():
+            r = services.review(
+                p, ident, fingerprint, allow and not stop.is_set(), None, stop=stop
+            )
+        outcome = services.visible(
+            p, {k: r[k] for k in ("state", "result", "error") if k in r}
+        )
+    except Exception as exc:
+        outcome = {"error": services.visible(p, str(exc))}
+    finally:
+        p.db.close()
+    while not stop.is_set():
+        try:
+            out.put(("local-result", (ident, outcome)), timeout=0.1)
+            break
+        except queue.Full:
+            continue
 
 
 def collect(proc, params, out):

@@ -334,6 +334,10 @@ def perform(p, op, a, check, emit):
                                             data = local_tool(
                                                 p, receipts, call.name, call.args or {}
                                             )
+                                            if "request" in data and getattr(
+                                                emit, "review_local", None
+                                            ):
+                                                emit.review_local(data["request"])
                                             if emit and "request" in data:
                                                 emit(
                                                     "Onay bekleniyor · "

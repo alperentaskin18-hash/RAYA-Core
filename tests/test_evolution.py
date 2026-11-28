@@ -393,3 +393,43 @@ class EvolutionTests(unittest.TestCase):
                     self.p, "stale", {"provider": "gemini"}, {}, 100, "stale", live=True
                 )
         self.assertFalse(self.p.all("cloud_reservations"))
+
+    def test_independent_live_task_review_reports_actual_result(self):
+        import queue, threading
+        from raya.reactor.operator import review_local
+
+        receipts = {}
+        r = live_session.local_tool(
+            self.p,
+            receipts,
+            "request_local_task",
+            {"kind": "chart", "values": [7, 12, 3]},
+        )
+        token = r["request"]
+        original = self.p.get("requests", token)
+        out = queue.Queue(1)
+        for fingerprint, state in [
+            ("invalid", "pending"),
+            (original["digest"], "completed"),
+        ]:
+            t = threading.Thread(
+                target=review_local,
+                args=(
+                    self.p.directory,
+                    token,
+                    fingerprint,
+                    True,
+                    out,
+                    threading.Event(),
+                ),
+            )
+            t.start()
+            t.join(5)
+            self.assertFalse(t.is_alive())
+            kind, (key, result) = out.get_nowait()
+            self.assertEqual((kind, key), ("local-result", token))
+            current = live_session.local_tool(
+                self.p, receipts, "task_status", {"id": token}
+            )
+            self.assertEqual(current["state"], state)
+        self.assertTrue((self.p.directory / "exports" / current["file"]).is_file())

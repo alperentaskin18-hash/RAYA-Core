@@ -65,7 +65,15 @@ def impact(p, repo, target, check):
         for k, r in rows.items()
         if modules.intersection(r["imports"]) or target in r["calls"]
     }
+    from .studio import CATALOG
+
+    interfaces = {
+        op: dict(module=module, permissions=permissions, example_fields=sorted(example))
+        for op, (module, permissions, example) in CATALOG.items()
+        if op == target or module == target
+    }
     return dict(
+        registered_interfaces=interfaces,
         revision=base,
         files=len(rows),
         source=sorted(hits),

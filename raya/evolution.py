@@ -246,6 +246,15 @@ def event(p, name, data):
             **data,
         ),
     )
+    totals = p.get("evolution", "totals", {})
+    key = name + "/" + str(data.get("state", "observed"))
+    totals[key] = totals.get(key, 0) + 1
+    p.put("evolution", "totals", totals)
+    day = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
+    daily = p.get("evolution_days", day, {})
+    daily[key] = daily.get(key, 0) + 1
+    p.put("evolution_days", day, daily)
+    trim(p, "evolution_days", 90)
     trim(p, "evolution_history", 256)
 
 
@@ -357,6 +366,8 @@ def report(p):
         faults=list(p.all("faults").values()),
         recent=events[:15],
         retained_daily_counts=days,
+        daily_outcomes=p.all("evolution_days"),
+        cumulative_outcomes=p.get("evolution", "totals", {}),
         knowledge=p.get("evolution", "knowledge", {}),
         methods=list(p.all("evolution_methods")),
         engineering={k: v["phase"] for k, v in p.all("dev_tasks").items()},
