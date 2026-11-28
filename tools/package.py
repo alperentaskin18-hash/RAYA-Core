@@ -8,6 +8,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+evidence/mega01/pocket-atlas.json
+evidence/mega01/pocket-atlas.mp4
+raya/shorts.py
 evidence/mega01/signal-keeper.json
 evidence/mega01/signal-keeper.mp4
 raya/media_studio.py

@@ -87,3 +87,9 @@ class Studio(unittest.TestCase):
         cfg=studio.CATALOG["stickman"][2]
         self.assertNotEqual(stick_frame(1,.2,cfg).tobytes(),stick_frame(2,.8,cfg).tobytes())
         with self.assertRaises(ValueError):self.proposal("stickman",dict(cfg,keyframes=[[0,1],[0,.1]]))
+
+    def test_storyboard_timing(self):
+        from raya.shorts import frame
+        cfg=studio.CATALOG["shorts"][2]
+        self.assertEqual(frame(16,.25,cfg).size,(540,960))
+        with self.assertRaises(ValueError):self.proposal("shorts",dict(cfg,seconds=4))
