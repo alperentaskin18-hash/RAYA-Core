@@ -84,7 +84,7 @@ class Hud(unittest.TestCase):
                 next(
                     w
                     for w in buttons.winfo_children()
-                    if w.cget("text") == "Save settings"
+                    if w.cget("text") == "Ayarları kaydet"
                 ).invoke()
                 self.assertEqual(len(root.winfo_children()), 0)
             finally:
@@ -145,7 +145,7 @@ class Hud(unittest.TestCase):
                     with (
                         patch.object(tk, "StringVar", variable),
                         patch.object(voice_audio, "capture", capture),
-                        patch("tkinter.messagebox.askyesno", lambda *a, **kw: True),
+                        patch("raya.dialogs.askyesno", lambda *a, **kw: True),
                     ):
                         initial_timers = set(root.tk.call("after", "info"))
                         open_voice(root, profile)
@@ -156,13 +156,13 @@ class Hud(unittest.TestCase):
                             w.cget("text"): w
                             for w in panel.winfo_children()[-1].winfo_children()
                         }
-                        buttons["Enable session"].invoke()
+                        buttons["Oturumu etkinleştir"].invoke()
                         self.assertTrue(ready.wait(2))
                         if destroy_parent:
                             root.destroy()
                             parent_alive = False
                         else:
-                            buttons["End session"].invoke()
+                            buttons["Oturumu bitir"].invoke()
                         self.assertFalse(threads[0].is_alive())
                         self.assertTrue(
                             polling.isdisjoint(root.tk.call("after", "info"))

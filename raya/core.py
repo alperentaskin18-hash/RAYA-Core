@@ -259,6 +259,10 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
         if request["operation"] == "dev-commit"
         else digest(baseline)
     )
+    if request["operation"] == "studio":
+        from .studio import epoch
+
+        baseline_digest = digest(epoch(profile))
     if request["operation"] == "voice-cloud":
         from .voice import cloud_baseline
 
@@ -284,6 +288,7 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
         if request["operation"] in {
             "generate",
             "ai-generate",
+            "studio",
             "speech",
             "voice-cloud",
             "export",
@@ -296,7 +301,11 @@ def decide(profile, token, approved_digest, allow, emit=None, *, stop=None):
             profile.put("requests", token, request)
             profile.db.commit()
         try:
-            if request["operation"] == "dev-commit":
+            if request["operation"] == "studio":
+                from .studio import execute as run_studio
+
+                request["result"] = run_studio(profile, request, emit, stop)
+            elif request["operation"] == "dev-commit":
                 from .development import commit
 
                 request["result"] = commit(profile, profile.get("dev_tasks", key))

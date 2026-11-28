@@ -252,10 +252,10 @@ class InteractionTests(unittest.TestCase):
             center.start("microphone")
             self.assertFalse(capturing.is_set())
             center.list_devices(ROWS)
-            with patch("tkinter.messagebox.askyesno", lambda *a, **kw: False):
+            with patch("raya.dialogs.askyesno", lambda *a, **kw: False):
                 center.start("microphone")
                 self.assertIsNone(center.worker)
-            with patch("tkinter.messagebox.askyesno", lambda *a, **kw: True):
+            with patch("raya.dialogs.askyesno", lambda *a, **kw: True):
                 center.start("microphone")
                 self.assertTrue(capturing.wait(1))
                 pump(root, lambda: float(center.meter["value"]) == 850)
@@ -340,7 +340,7 @@ class InteractionTests(unittest.TestCase):
             return next(
                 w
                 for w in app.root.winfo_children()
-                if w.winfo_class() == "Toplevel" and w.title() == "AI providers"
+                if w.winfo_class() == "Toplevel" and w.title() == "AI sağlayıcıları"
             )
 
         def grid(box, row):
@@ -369,9 +369,9 @@ class InteractionTests(unittest.TestCase):
                 self.assertEqual(kwargs["show"], "*")
                 return "sample-key-only"
 
-            with patch("tkinter.simpledialog.askstring", key):
-                button(buttons, "Store API key").invoke()
-            button(buttons, "Save settings").invoke()
+            with patch("raya.dialogs.askstring", key):
+                button(buttons, "API anahtarını sakla").invoke()
+            button(buttons, "Ayarları kaydet").invoke()
         self.assertIn("extra", app.data["routes"])
         self.assertEqual(engine.config(self.p)["routes"]["saved"], initial)
         calls = []
@@ -398,10 +398,10 @@ class InteractionTests(unittest.TestCase):
         self.assertEqual(grid(box, 0).get(), "saved")
         self.assertIn("second", grid(box, 2).cget("values"))
         grid(box, 2).set("second")
-        button(box.grid_slaves(row=12)[0], "Save settings").invoke()
+        button(box.grid_slaves(row=12)[0], "Ayarları kaydet").invoke()
         self.assertEqual(engine.config(self.p)["routes"]["saved"]["model"], "second")
         for answer in (False, True):
-            with patch("tkinter.messagebox.askyesno", lambda *args, **kw: answer):
+            with patch("raya.dialogs.askyesno", lambda *args, **kw: answer):
                 menu(4, 430)
             self.assertEqual("extra" in app.data["routes"], not answer)
         self.assertEqual(vault.read_secret(self.p, "ai-groq"), "sample-key-only")
@@ -467,7 +467,7 @@ class InteractionTests(unittest.TestCase):
             patch.object(voice_audio, "local_pcm", synth),
             patch.object(voice_audio, "playback", playback),
             patch(
-                "tkinter.messagebox.askyesno", lambda *args, **kwargs: next(commands)
+                "raya.dialogs.askyesno", lambda *args, **kwargs: next(commands)
             ),
             patch.object(
                 engine, "exchange", return_value={"text": "response", "usage": {}}
@@ -494,9 +494,9 @@ class InteractionTests(unittest.TestCase):
             buttons = {
                 w.cget("text"): w for w in panel.winfo_children()[-1].winfo_children()
             }
-            buttons["Enable session"].invoke()
+            buttons["Oturumu etkinleştir"].invoke()
             self.assertFalse(emitters)
-            buttons["Enable session"].invoke()
+            buttons["Oturumu etkinleştir"].invoke()
             pump(app.root, lambda: "Listening" in states)
             points = [0, 24000, -24000, 0] * 8
             emitters[0]("wave", points)
@@ -506,7 +506,7 @@ class InteractionTests(unittest.TestCase):
                 w for w in panel.winfo_children() if w.winfo_class() == "TEntry"
             )
             pump(app.root, lambda: draft.get() == "hello")
-            buttons["Review turn"].invoke()
+            buttons["İsteği incele"].invoke()
             exchange.assert_not_called()
             self.assertFalse(self.p.all("requests"))
             with (
@@ -531,13 +531,13 @@ class InteractionTests(unittest.TestCase):
                 ),
             ):
                 cloud.discover(self.p, "r")
-            buttons["Review turn"].invoke()
+            buttons["İsteği incele"].invoke()
             pump(app.root, lambda: "Speaking" in states)
             self.assertEqual(played, [2])
             self.assertIn("Thinking", states)
-            buttons["Interrupt"].invoke()
+            buttons["Kes"].invoke()
             self.assertTrue(stopped.wait(1))
             self.assertIn("Interrupted", states)
-            buttons["End session"].invoke()
+            buttons["Oturumu bitir"].invoke()
             self.assertEqual(app.wave, ())
             self.assertEqual(app.voice_state, "Idle")

@@ -1,0 +1,13 @@
+{
+  "file": "signal-keeper.mp4",
+  "frames": 720,
+  "fps": 24,
+  "seconds": 30,
+  "size": [
+    960,
+    540
+  ],
+  "sha256": "5f76899a17dcec9767a38a00b34afbeab0e45f02b2bd0e579e4ecd701a56c80f",
+  "bytes": 961016,
+  "render_seconds": 6.27
+}

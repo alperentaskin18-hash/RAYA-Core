@@ -1,0 +1,13 @@
+{
+  "file": "pocket-atlas.mp4",
+  "frames": 1440,
+  "fps": 24,
+  "seconds": 60,
+  "size": [
+    1080,
+    1920
+  ],
+  "sha256": "1249a08131a237940ee97936d9ef6df03c96056d0de844382f2422c82cae7d09",
+  "bytes": 3137738,
+  "render_seconds": 9.79
+}

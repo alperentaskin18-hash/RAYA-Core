@@ -1,0 +1,135 @@
+"""Persistent, notification-only rules. Observations and delivery commit together."""
+
+import queue
+import threading
+import time
+import sqlite3
+from uuid import uuid4
+from .core import Profile, identifier, require, text_field
+
+
+def validate_args(op, a):
+    if op == "schedule-remove":
+        require(a.keys() == {"name"}, "rule name required")
+    else:
+        require(
+            a.keys() == {"name", "message", "kind", "at", "interval", "threshold"},
+            "invalid rule fields",
+        )
+        text_field(a["message"], "notification", 160)
+        require(
+            a["kind"] in ("reminder", "deadline", "ram", "task-verified"),
+            "invalid trigger",
+        )
+        require(
+            type(a["at"]) is int and 0 <= a["at"] <= 4_102_444_800,
+            "invalid UTC timestamp",
+        )
+        require(
+            type(a["interval"]) is int
+            and (a["interval"] == 0 or 10 <= a["interval"] <= 31_536_000),
+            "invalid recurrence",
+        )
+        require(
+            type(a["threshold"]) is int and 1 <= a["threshold"] <= 100,
+            "invalid resource threshold",
+        )
+    identifier(a["name"], "rule name")
+
+
+def perform(p, op, a, check, emit):
+    with p.transaction():
+        check()
+        if op == "schedule-remove":
+            require(p.get("schedules", a["name"]), "unknown schedule")
+            p.drop("schedules", a["name"])
+            return {"removed": a["name"]}
+        require(
+            not p.get("schedules", a["name"]) and len(p.all("schedules")) < 64,
+            "duplicate rule or rule limit",
+        )
+        p.put(
+            "schedules", a["name"], dict(a, enabled=True, edge=False, seen=completed(p))
+        )
+    return {"schedule": a["name"]}
+
+
+def completed(p):
+    return p.db.execute(
+        "SELECT count(*) FROM objects,json_each(objects.value,'$.tasks') AS task WHERE kind='goals' AND json_extract(task.value,'$.state')='verified'"
+    ).fetchone()[0]
+
+
+def tick(p, now=None, ram=None):
+    now = int(time.time()) if now is None else now
+    delivered = []
+    if not p.db.execute(
+        "SELECT 1 FROM objects WHERE kind='schedules' LIMIT 1"
+    ).fetchone():
+        return delivered
+    with p.transaction():
+        for key, rule in p.all("schedules").items():
+            if not rule["enabled"] or now < rule["at"]:
+                continue
+            if rule["kind"] == "ram":
+                if ram is None:
+                    import psutil
+
+                    ram = psutil.virtual_memory().percent
+                high = ram >= rule["threshold"]
+                if high == rule["edge"]:
+                    continue
+                rule["edge"] = high
+                if not high:
+                    p.put("schedules", key, rule)
+                    continue
+            elif rule["kind"] == "task-verified":
+                n = completed(p)
+                if n == rule["seen"]:
+                    continue
+                increased = n > rule["seen"]
+                rule["seen"] = n
+                if not increased:
+                    p.put("schedules", key, rule)
+                    continue
+            elif rule["interval"]:
+                step = rule["interval"]
+                rule["at"] += ((now - rule["at"]) // step + 1) * step
+            else:
+                rule["enabled"] = False
+            msg = dict(time=now, rule=key, message=rule["message"])
+            p.put("notifications", uuid4().hex, msg)
+            delivered.append(msg)
+            p.put("schedules", key, rule)
+        p.db.execute(
+            "DELETE FROM objects WHERE kind='notifications' AND rowid NOT IN (SELECT rowid FROM objects WHERE kind='notifications' ORDER BY rowid DESC LIMIT 128)"
+        )
+    return delivered
+
+
+class Scheduler:
+    def __init__(self, directory):
+        self.stop = threading.Event()
+        self.messages = queue.Queue(32)
+        self.thread = threading.Thread(
+            target=self.run, args=(directory,), name="raya-reminders"
+        )
+        self.thread.start()
+
+    def run(self, directory):
+        p = Profile(directory)
+        try:
+            p.db.execute("PRAGMA busy_timeout=100")
+            while not self.stop.wait(1):
+                try:
+                    for msg in tick(p):
+                        if not self.messages.full():
+                            self.messages.put_nowait(msg["message"])
+                except sqlite3.OperationalError:
+                    continue
+        finally:
+            p.db.close()
+
+    def close(self):
+        self.stop.set()
+        self.thread.join()

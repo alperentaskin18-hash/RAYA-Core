@@ -5,7 +5,8 @@ from pathlib import Path
 import queue
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
+from . import dialogs
 
 from . import voice, voice_audio
 
@@ -276,7 +277,7 @@ class AudioSettings:
                 except ValueError:
                     self.status.set("Çıkış düzeyi 0–100 arasında olmalı.")
                     return
-            elif not messagebox.askyesno(
+            elif not dialogs.askyesno(
                 "Mikrofon izni",
                 "Seçilen giriş sekiz saniye boyunca ölçülsün mü? Ses kaydedilmez veya gönderilmez.",
                 parent=self.window,

@@ -1,0 +1,152 @@
+"""Bounded, cancellable CPU renders using trusted scene functions and FFmpeg."""
+
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+from .core import identifier, require
+from .storage import child
+
+
+def validate_args(op, a):
+    require(
+        {"name", "seconds", "fps", "format"}
+        <= a.keys()
+        <= {"name", "seconds", "fps", "format", "keyframes", "zoom", "encoder"},
+        "invalid render fields",
+    )
+    identifier(a["name"], "export name")
+    require(
+        type(a["seconds"]) is int
+        and 1 <= a["seconds"] <= 60
+        and a["fps"] in (12, 24, 30)
+        and type(a["fps"]) is int,
+        "invalid duration or FPS",
+    )
+    require(a["format"] in ("mp4", "gif"), "invalid export format")
+    require(
+        type(a.get("zoom", 0)) in (int, float) and 0 <= a.get("zoom", 0) <= 0.35,
+        "invalid camera zoom",
+    )
+    require(
+        a.get("encoder", "cpu") in ("cpu", "nvenc")
+        and (a.get("encoder", "cpu") == "cpu" or a["format"] == "mp4"),
+        "unsupported encoder",
+    )
+    if "keyframes" in a:
+        path = a["keyframes"]
+        require(
+            isinstance(path, list)
+            and 2 <= len(path) <= 16
+            and all(
+                isinstance(pair, list)
+                and len(pair) == 2
+                and all(type(n) in (int, float) and 0 <= n <= 1 for n in pair)
+                for pair in path
+            ),
+            "invalid keyframes",
+        )
+        require(
+            path[0][0] == 0
+            and path[-1][0] == 1
+            and all(b[0] > v[0] for v, b in zip(path, path[1:])),
+            "invalid timeline",
+        )
+
+
+def render(p, op, a, check, frame, size, output_size=None, audio=None):
+    exe = shutil.which("ffmpeg")
+    require(exe, "Install FFmpeg with libx264 on PATH")
+    exports = child(p.directory, "exports", directory=True)
+    exports.mkdir(mode=0o700, exist_ok=True)
+    target = child(exports, a["name"] + "." + a["format"])
+    require(not target.exists(), "export already exists")
+    fps = a["fps"]
+    n = fps * a["seconds"]
+    with tempfile.TemporaryDirectory(dir=exports) as tmp:
+        path = Path(tmp) / target.name
+        args = [
+            exe,
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-f",
+            "rawvideo",
+            "-pixel_format",
+            "rgb24",
+            "-video_size",
+            f"{size[0]}x{size[1]}",
+            "-framerate",
+            str(fps),
+            "-i",
+            "pipe:0",
+        ]
+        if audio:
+            args += audio(Path(tmp))
+        else:
+            args += ["-an"]
+        if output_size:
+            args += ["-vf", f"scale={output_size[0]}:{output_size[1]}:flags=bicubic"]
+        if a["format"] == "mp4":
+            args += (
+                ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "21"]
+                if a.get("encoder") == "nvenc"
+                else [
+                    "-c:v",
+                    "libx264",
+                    "-threads",
+                    "2",
+                    "-preset",
+                    "veryfast",
+                    "-crf",
+                    "21",
+                ]
+            )
+            args += ["-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+        else:
+            args += ["-loop", "0"]
+        proc = subprocess.Popen(
+            [*args, "-t", str(a["seconds"]), str(path)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            for i in range(n):
+                check()
+                im = frame(i / fps, i / max(1, n - 1), a)
+                proc.stdin.write(im.tobytes())
+            proc.stdin.close()
+            require(proc.wait(timeout=30) == 0, "FFmpeg encoding failed")
+            with p.transaction():
+                check()
+                os.link(path, target)
+        except BrokenPipeError as exc:
+            raise ValueError(
+                "FFmpeg stopped; check the selected encoder and local driver"
+            ) from exc
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            if not proc.stdin.closed:
+                proc.stdin.close()
+    with target.open("rb") as f:
+        checksum = hashlib.file_digest(f, "sha256").hexdigest()
+    return {
+        "file": target.name,
+        "frames": n,
+        "fps": fps,
+        "seconds": a["seconds"],
+        "size": output_size or size,
+        "sha256": checksum,
+        "bytes": target.stat().st_size,
+    }
+
+
+def perform(p, op, a, check, emit):
+    from .motion import stick_frame
+
+    return render(p, op, a, check, stick_frame, (960, 540))

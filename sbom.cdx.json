@@ -340,6 +340,95 @@
         }
       ],
       "purl": "pkg:pypi/psutil@7.2.2"
+    },
+    {
+      "type": "library",
+      "name": "numpy",
+      "description": "Array operations. Binary distributions include additional bundled notices.",
+      "scope": "optional",
+      "bom-ref": "numpy",
+      "version": "2.5.5",
+      "purl": "pkg:pypi/numpy@2.5.5",
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "mss",
+      "description": "Optional monitor capture.",
+      "scope": "optional",
+      "bom-ref": "mss",
+      "version": "10.2.0",
+      "purl": "pkg:pypi/mss@10.2.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pynput",
+      "description": "Optional native pointer and keyboard control.",
+      "scope": "optional",
+      "bom-ref": "pynput",
+      "version": "1.8.2",
+      "purl": "pkg:pypi/pynput@1.8.2",
+      "licenses": [
+        {
+          "expression": "LGPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "opencv-python-headless",
+      "description": "OpenCV computer vision. The wheel contains third-party notices and its local face cascade.",
+      "scope": "optional",
+      "bom-ref": "opencv-python-headless",
+      "version": "4.14.0.94",
+      "purl": "pkg:pypi/opencv-python-headless@4.14.0.94",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "python-xlib",
+      "description": "X11 window inspection.",
+      "scope": "optional",
+      "bom-ref": "python-xlib",
+      "version": "0.33",
+      "purl": "pkg:pypi/python-xlib@0.33",
+      "licenses": [
+        {
+          "expression": "LGPL-2.1-or-later"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "name": "tesseract",
+      "description": "External OCR executable. Operator supplies language data.",
+      "scope": "optional",
+      "bom-ref": "tesseract",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "name": "ffmpeg",
+      "description": "External executable. License varies by build and codec configuration.",
+      "scope": "optional",
+      "bom-ref": "ffmpeg"
     }
   ],
   "dependencies": [
@@ -359,7 +448,14 @@
         "Piper",
         "git",
         "libseccomp",
-        "psutil"
+        "psutil",
+        "numpy",
+        "mss",
+        "pynput",
+        "opencv-python-headless",
+        "python-xlib",
+        "tesseract",
+        "ffmpeg"
       ]
     },
     {

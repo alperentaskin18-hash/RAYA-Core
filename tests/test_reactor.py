@@ -234,7 +234,7 @@ class ReactorTests(unittest.TestCase):
         self.assertEqual(self.p.get("requests", pending)["state"], "completed")
         with (
             patch("raya.voice_audio.capture") as capture,
-            patch("tkinter.messagebox.askyesno", lambda *a, **kw: False),
+            patch("raya.dialogs.askyesno", lambda *a, **kw: False),
         ):
             from types import SimpleNamespace
 
@@ -242,9 +242,9 @@ class ReactorTests(unittest.TestCase):
             app.click(SimpleNamespace(x=x, y=y))
             panel = app.root.children["voice"]
             buttons = panel.winfo_children()[-1].winfo_children()
-            next(w for w in buttons if w.cget("text") == "Enable session").invoke()
+            next(w for w in buttons if w.cget("text") == "Oturumu etkinleştir").invoke()
             capture.assert_not_called()
-            next(w for w in buttons if w.cget("text") == "End session").invoke()
+            next(w for w in buttons if w.cget("text") == "Oturumu bitir").invoke()
         app.toast("bildirim")
         self.assertEqual(app.NOTICE_MS, 4000)
         app.root.after(3800, app.root.quit)

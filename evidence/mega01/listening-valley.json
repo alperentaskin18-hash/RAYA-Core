@@ -1,0 +1,13 @@
+{
+  "file": "listening-valley.mp4",
+  "frames": 720,
+  "fps": 24,
+  "seconds": 30,
+  "size": [
+    1280,
+    720
+  ],
+  "sha256": "072fe3b615ed7091ddf58c0c16e88422ac4d153f86d75baf0c4db3d636552faa",
+  "bytes": 361353,
+  "render_seconds": 11.61
+}

@@ -101,3 +101,5 @@ The local profile contains notes, prompts, receipts and transcripts. Use synthet
 ## Validation and packaging
 
 Run `python -m unittest discover -s tests -v`. Graphical checks use a real Tk display. Image checks additionally require Pillow. Run `python tools/package.py /path/outside/checkout/raya.zip` for a deterministic, allowlisted source archive. Extract it into an empty directory to run the same commands there. See RELEASE-NOTES.md for validation boundaries and PROVENANCE.md for source and dependency details.
+
+The REACTOR work studio adds reviewed desktop and camera sessions, local specialist tasks, reminders, workflows and procedural film production. Setup, controls and Windows acceptance commands are in [STUDIO.md](STUDIO.md).

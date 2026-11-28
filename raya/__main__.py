@@ -38,6 +38,14 @@ def emit_delta(text):
 
 
 def dispatch(p, cmd, a):
+    if cmd.startswith("flow-"):
+        from .flows import control
+
+        return control(p, cmd, a)
+    if cmd.startswith("studio-"):
+        from .studio import command
+
+        return command(p, cmd, a)
     if cmd.startswith(("cloud-", "dev-")):
         from .control import action
 
@@ -223,10 +231,10 @@ def main():
                 sys.exit(1)
             return
         if args.command == "hud":
-            from .reactor.live_ui import LiveApp
+            from .studio_hud import run_profiles
 
             try:
-                LiveApp(p).run()
+                run_profiles(p)
             finally:
                 p.db.close()
             return

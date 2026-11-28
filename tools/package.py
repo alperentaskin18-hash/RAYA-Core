@@ -8,6 +8,36 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+STUDIO.md
+evidence/mega01/01-home.png
+evidence/mega01/05-workflows.png
+evidence/mega01/acceptance.json
+evidence/mega01/measurements.json
+evidence/mega01/studio.png
+evidence/mega01/workspace.png
+raya/dialogs.py
+tools/studio_acceptance.py
+evidence/mega01/listening-valley.json
+evidence/mega01/listening-valley.mp4
+raya/cinema.py
+evidence/mega01/pocket-atlas.json
+evidence/mega01/pocket-atlas.mp4
+raya/shorts.py
+evidence/mega01/signal-keeper.json
+evidence/mega01/signal-keeper.mp4
+raya/media_studio.py
+raya/motion.py
+tools/studio_demo.py
+raya/flows.py
+raya/scheduler.py
+raya/agents.py
+raya/gestures.py
+raya/camera.py
+raya/computer.py
+evidence/mega01/checkpoints.txt
+raya/studio.py
+raya/studio_hud.py
+tests/test_studio.py
 raya/reactor/__init__.py raya/reactor/live_ui.py raya/reactor/pages.py raya/reactor/operator.py
 raya/reactor/raya_hud.py raya/reactor/services.py raya/reactor/weather.py
 raya/reactor/reference.png raya/reactor/reactor_art.png raya/reactor/reactor_clean.png

@@ -1,0 +1,51 @@
+{
+  "fixtures": {
+    "synthetic_observation": {
+      "mean_luma": 7.3,
+      "motion_fraction": 0.0485,
+      "face_boxes": []
+    },
+    "calibrated_tracker": [
+      110,
+      130,
+      0
+    ]
+  },
+  "virtual_desktop": {
+    "ocr": "RAYA SIGNAL DESK",
+    "events": [
+      "click",
+      "Right"
+    ]
+  },
+  "ffmpeg": {
+    "imported_pcm": [
+      {
+        "codec_type": "video"
+      },
+      {
+        "codec_type": "audio"
+      }
+    ],
+    "gif_frames": 12
+  },
+  "linux_x11_regression": {
+    "3.11": {
+      "passed": 81,
+      "seconds": 21.588
+    },
+    "3.12": {
+      "passed": 81,
+      "seconds": 23.459
+    }
+  },
+  "reference_audio": {
+    "language": "en",
+    "reference": "go forward ten meters",
+    "decoder_load_ms": 341.2,
+    "first_partial_compute_ms": 46.4,
+    "first_partial_audio_ms": 660,
+    "asr": "go forward ten years",
+    "decode_compute_ms": 348.8
+  }
+}

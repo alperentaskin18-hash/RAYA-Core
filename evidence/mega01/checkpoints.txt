@@ -1,0 +1,11 @@
+D09 — Profile workspaces, typed components and REACTOR dialogs. Focused suite passed.
+D10 — Reviewed monitor regions, local OCR and bounded foreground input. Focused suite passed.
+D11 — Bounded camera preview and local motion, face and brightness analysis. Focused suite passed.
+D12 — Calibrated gesture tracking, cursor and HUD navigation mappings. Focused suite passed.
+D13 — Execute and verify bounded specialist dependency graphs. Focused suite passed.
+D14 — Persist notification schedules, resource edges and restart catch-up. Focused suite passed.
+D15 — Scoped workflow checkpoints, pause, emergency stop and guarded rollback. Focused suite passed.
+D16 — Render original rigged character timeline to MP4 and GIF. Focused suite passed.
+D17 — Produce vertical storyboard with timed subtitles, transitions and optional PCM audio. Focused suite passed.
+D18 — Render layered cinematic landscape with parallax, atmosphere and camera movement. Focused suite passed.
+Integration — Complete HUD interaction, verify desktop and media backends, record acceptance evidence. Focused suite passed.

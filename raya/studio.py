@@ -1,0 +1,290 @@
+"""Local workspaces and individually approved studio operations."""
+
+import importlib
+import json
+
+from . import vault
+from .core import digest, identifier, propose, require, text_field
+
+# Every selectable operation names a trusted module and its exact permission set.
+CATALOG = {
+    "cinema": (
+        "cinema",
+        ["local.render", "profile.export"],
+        {
+            "name": "listening-valley",
+            "seconds": 30,
+            "fps": 24,
+            "format": "mp4",
+            "grade": "dusk",
+            "wind": 1,
+            "travel": 480,
+        },
+    ),
+    "shorts": (
+        "shorts",
+        ["profile.export", "local.render", "profile.media"],
+        {"name": "pocket-atlas", "seconds": 60, "fps": 24, "format": "mp4"},
+    ),
+    "stickman": (
+        "media_studio",
+        ["profile.export", "local.render"],
+        {"name": "signal-keeper", "seconds": 30, "fps": 24, "format": "mp4"},
+    ),
+    "flow-create": (
+        "flows",
+        ["workflow.write"],
+        {
+            "name": "brief",
+            "scope": ["local.compute", "profile.write"],
+            "steps": [
+                {
+                    "operation": "agents",
+                    "arguments": {
+                        "text": "Yerel görev. Sonucu incele.",
+                        "budget": 12000,
+                    },
+                }
+            ],
+        },
+    ),
+    "flow-rollback": (
+        "flows",
+        ["profile.rollback"],
+        {"name": "brief", "request": "receipt-id"},
+    ),
+    "schedule": (
+        "scheduler",
+        ["profile.write", "notification.local"],
+        {
+            "name": "reminder",
+            "message": "Mola zamanı",
+            "kind": "reminder",
+            "at": 0,
+            "interval": 0,
+            "threshold": 85,
+        },
+    ),
+    "schedule-remove": ("scheduler", ["profile.write"], {"name": "reminder"}),
+    "agents": (
+        "agents",
+        ["local.compute", "profile.write"],
+        {
+            "text": "RAYA runs locally. Every sensitive action requires review.",
+            "budget": 12000,
+        },
+    ),
+    "gesture": (
+        "gestures",
+        ["camera.read", "gesture.local", "pointer.move", "hud.navigate"],
+        {
+            "device": 0,
+            "seconds": 20,
+            "mirror": True,
+            "mapping": {
+                "point": "ignore",
+                "left": "previous",
+                "right": "next",
+                "palm": "cancel",
+            },
+        },
+    ),
+    "camera-devices": ("camera", ["camera.probe"], {"first": 0, "count": 4}),
+    "camera": (
+        "camera",
+        ["camera.read", "vision.local"],
+        {"device": 0, "seconds": 15, "analysis": ["motion", "faces"]},
+    ),
+    "displays": ("computer", ["desktop.inspect"], {}),
+    "screen": ("computer", ["screen.read"], {"monitor": 1, "box": [0, 0, 640, 360]}),
+    "ocr": (
+        "computer",
+        ["screen.read", "ocr.local"],
+        {"monitor": 1, "box": [0, 0, 640, 360]},
+    ),
+    "input": (
+        "computer",
+        ["screen.read", "desktop.input"],
+        {
+            "window": "Pencere başlığı",
+            "window_id": 1,
+            "action": "move",
+            "x": 40,
+            "y": 40,
+        },
+    ),
+    "workspace": (
+        "studio",
+        ["profile.write"],
+        {
+            "name": "project",
+            "components": [
+                {
+                    "kind": "panel",
+                    "label": "Proje özeti",
+                    "value": "Yerel çalışma alanı",
+                },
+                {"kind": "chart", "label": "Ölçümler", "value": [2, 5, 3]},
+                {"kind": "form", "label": "Başlık", "value": ""},
+            ],
+        },
+    ),
+}
+
+
+def example(op):
+    cfg = dict(CATALOG[op][2])
+    if op == "shorts":
+        from .shorts import STORY
+
+        cfg["story"] = STORY
+    if op == "stickman":
+        cfg.update(
+            keyframes=[[0, 0.16], [0.39, 0.52], [0.56, 0.52], [0.85, 0.76], [1, 0.76]],
+            zoom=0.08,
+        )
+    return cfg
+
+
+def validate_workspace(a):
+    require(a.keys() == {"name", "components"}, "invalid workspace")
+    identifier(a["name"], "workspace")
+    items = a["components"]
+    require(
+        isinstance(items, list) and 1 <= len(items) <= 16, "1–16 components required"
+    )
+    for item in items:
+        require(
+            isinstance(item, dict) and item.keys() == {"kind", "label", "value"},
+            "invalid component",
+        )
+        text_field(item["label"], "label", 64)
+        kind, v = item["kind"], item["value"]
+        if kind == "chart":
+            require(
+                isinstance(v, list)
+                and 1 <= len(v) <= 128
+                and all(type(n) in (int, float) and abs(n) <= 1e12 for n in v),
+                "invalid chart",
+            )
+        elif kind == "preview":
+            import re
+
+            require(
+                isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}\.png", v),
+                "select a profile PNG",
+            )
+        else:
+            require(
+                kind in ("panel", "form") and isinstance(v, str) and len(v) <= 2048,
+                "invalid text component",
+            )
+
+
+def validate(op, a):
+    require(
+        op in CATALOG and isinstance(a, dict) and len(json.dumps(a)) <= 65536,
+        "invalid operation",
+    )
+    module = importlib.import_module("." + CATALOG[op][0], __package__)
+    if op == "workspace":
+        validate_workspace(a)
+    else:
+        module.validate_args(op, a)
+    return module
+
+
+def epoch(p):
+    return p.get("studio_control", "epoch", 0)
+
+
+def plan(p, op, a):
+    validate(op, a)
+    require(not any(vault.contains(a, s) for s in vault.values(p)), "protected value")
+    return propose(p, "studio", op, a, digest(epoch(p)), CATALOG[op][1])
+
+
+def cancel(p, token):
+    req = p.get("requests", token)
+    require(
+        req
+        and req["operation"] == "studio"
+        and req["state"] in ("pending", "in_progress"),
+        "inactive studio request",
+    )
+    if req["state"] == "pending":
+        req["state"] = "cancelled"
+        p.put("requests", token, req)
+    else:
+        p.put("studio_cancel", token, True)
+    return {
+        "id": token,
+        "state": "cancellation_requested"
+        if req["state"] == "in_progress"
+        else "cancelled",
+    }
+
+
+def halt(p):
+    p.put("studio_control", "epoch", epoch(p) + 1)
+    return {"epoch": epoch(p)}
+
+
+def execute(p, req, emit, stop):
+    from .engine import Cancelled
+
+    op, a = req["destination"], req["content"]
+    module = validate(op, a)
+
+    def check():
+        if (
+            (stop and stop.is_set())
+            or digest(epoch(p)) != req["baseline"]
+            or p.get("studio_cancel", req["request_id"])
+        ):
+            raise Cancelled("İşlem durduruldu")
+
+    check()
+    if op == "workspace":
+        with p.transaction():
+            check()
+            name = a["name"]
+            count = p.db.execute(
+                "SELECT count(*) FROM objects WHERE kind='workspaces'"
+            ).fetchone()[0]
+            require(p.get("workspaces", name) or count < 64, "workspace limit reached")
+            p.put(
+                "workspace_undo",
+                req["request_id"],
+                {
+                    "previous": p.get("workspaces", name),
+                    "revision": p.get("workspace_revision", name),
+                },
+            )
+            p.put("workspaces", name, a)
+            p.put("workspace_revision", name, req["request_id"])
+        return {"workspace": a["name"]}
+    try:
+        return module.perform(p, op, a, check, emit)
+    except (Cancelled, ValueError, OSError, ImportError, RuntimeError):
+        raise
+    except Exception as exc:
+        raise ValueError(f"{op}: {type(exc).__name__}: {str(exc)[:250]}") from exc
+
+
+def command(p, cmd, a):
+    if cmd == "studio-plan":
+        return plan(p, a["operation"], a["arguments"])
+    if cmd == "studio-stop":
+        return halt(p)
+    if cmd == "studio-cancel":
+        return cancel(p, a["id"])
+    if cmd == "studio-notifications":
+        return {"rules": p.all("schedules"), "history": p.all("notifications")}
+    if cmd == "studio-status":
+        return {
+            "operations": {op: ex for op, (_, _, ex) in CATALOG.items()},
+            "workspaces": list(p.all("workspaces")),
+            "epoch": epoch(p),
+        }
+    raise ValueError("unknown studio command")
