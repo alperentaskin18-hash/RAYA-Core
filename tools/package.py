@@ -8,6 +8,47 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+evidence/ultimate/4k-cues.json
+evidence/ultimate/regression.json
+ULTIMATE.md
+evidence/ultimate/adapters.json
+evidence/ultimate/agents.png
+evidence/ultimate/camera-fixture.json
+evidence/ultimate/camera.png
+evidence/ultimate/dashboard.png
+evidence/ultimate/memory-save.png
+evidence/ultimate/metrics.json
+evidence/ultimate/pdf-ocr.json
+evidence/ultimate/project-save.png
+evidence/ultimate/speech.json
+evidence/ultimate/studio-timing.json
+raya/asset_library.py
+raya/core_commands.py
+raya/portable.py
+raya/reminder_output.py
+raya/resources.py
+raya/reviewed_input.py
+raya/transfer_io.py
+tools/ultimate_hud.py
+raya/documents.py
+raya/editing.py
+raya/teams.py
+evidence/ultimate/films.json
+evidence/ultimate/moon-relay.mp4
+evidence/ultimate/ocr.json
+evidence/ultimate/rain-line.mp4
+evidence/ultimate/tidal-clocks.mp4
+raya/maintenance.py
+tools/ultimate_acceptance.py
+raya/film.py
+raya/document_ocr.py
+raya/context.py
+evidence/ultimate/checkpoints.txt
+raya/dependencies.py
+raya/files.py
+raya/intents.py
+raya/workbench.py
+tests/test_ultimate.py
 STUDIO.md
 evidence/mega01/01-home.png
 evidence/mega01/05-workflows.png

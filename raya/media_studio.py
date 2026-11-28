@@ -57,12 +57,28 @@ def validate_args(op, a):
 
 
 def render(p, op, a, check, frame, size, output_size=None, audio=None):
-    exe = shutil.which("ffmpeg")
+    from .resources import slot
+
+    with slot(p, check):
+        return _render(p, op, a, check, frame, size, output_size, audio)
+
+
+def _render(p, op, a, check, frame, size, output_size, audio):
+    from .dependencies import executable
+
+    exe = executable("ffmpeg", p)
     require(exe, "Install FFmpeg with libx264 on PATH")
     exports = child(p.directory, "exports", directory=True)
     exports.mkdir(mode=0o700, exist_ok=True)
     target = child(exports, a["name"] + "." + a["format"])
     require(not target.exists(), "export already exists")
+    import psutil
+
+    mode = p.get("resource_policy", "active", {}).get("mode", "balanced")
+    require(
+        shutil.disk_usage(exports).free > 32 * 1024**2,
+        "Free at least 32 MiB before rendering",
+    )
     fps = a["fps"]
     n = fps * a["seconds"]
     with tempfile.TemporaryDirectory(dir=exports) as tmp:
@@ -97,7 +113,7 @@ def render(p, op, a, check, frame, size, output_size=None, audio=None):
                     "-c:v",
                     "libx264",
                     "-threads",
-                    "2",
+                    "1" if mode == "low" else "2",
                     "-preset",
                     "veryfast",
                     "-crf",
@@ -113,13 +129,68 @@ def render(p, op, a, check, frame, size, output_size=None, audio=None):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        import queue
+        import threading
+        import time
+
+        frames = queue.Queue(maxsize=1)
+        closed = threading.Event()
+        errors = []
+
+        def write_frames():
+            try:
+                with proc.stdin:
+                    while not closed.is_set():
+                        try:
+                            raw = frames.get(timeout=0.1)
+                        except queue.Empty:
+                            continue
+                        if raw is None:
+                            break
+                        proc.stdin.write(raw)
+            except OSError as exc:
+                errors.append(exc)
+
+        worker = threading.Thread(target=write_frames, name="raya-encoder")
+        worker.start()
+
+        def enqueue(raw):
+            until = time.monotonic() + 20
+            while True:
+                check()
+                require(
+                    worker.is_alive() and not errors and time.monotonic() < until,
+                    "Encoder stopped accepting frames",
+                )
+                try:
+                    frames.put(raw, timeout=0.1)
+                    return
+                except queue.Full:
+                    pass
+
         try:
             for i in range(n):
                 check()
+                if i % fps == 0:
+                    import time
+
+                    deadline = time.monotonic() + 8
+                    while psutil.virtual_memory().available < 128 * 1024**2:
+                        check()
+                        require(
+                            time.monotonic() < deadline,
+                            "Render paused: insufficient free RAM",
+                        )
+                        time.sleep(0.1)
                 im = frame(i / fps, i / max(1, n - 1), a)
-                proc.stdin.write(im.tobytes())
-            proc.stdin.close()
-            require(proc.wait(timeout=30) == 0, "FFmpeg encoding failed")
+                enqueue(im.tobytes())
+            enqueue(None)
+            until = time.monotonic() + 30
+            while proc.poll() is None:
+                check()
+                require(time.monotonic() < until, "Encoder finalization timeout")
+                time.sleep(0.05)
+            require(proc.returncode == 0 and not errors, "FFmpeg encoding failed")
             with p.transaction():
                 check()
                 os.link(path, target)
@@ -128,11 +199,11 @@ def render(p, op, a, check, frame, size, output_size=None, audio=None):
                 "FFmpeg stopped; check the selected encoder and local driver"
             ) from exc
         finally:
+            closed.set()
             if proc.poll() is None:
                 proc.kill()
             proc.wait()
-            if not proc.stdin.closed:
-                proc.stdin.close()
+            worker.join()
     with target.open("rb") as f:
         checksum = hashlib.file_digest(f, "sha256").hexdigest()
     return {

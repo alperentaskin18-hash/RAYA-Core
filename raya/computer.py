@@ -14,11 +14,25 @@ def validate_args(op, a):
         return
     if op in ("screen", "ocr"):
         require(
-            a.keys() == {"monitor", "box"}
+            {"monitor", "box"}
+            <= a.keys()
+            <= {"monitor", "box", "target", "hide_hud", "language"}
+            and type(a.get("hide_hud", False)) is bool
+            and a.get("language", "eng") in ("tur", "eng", "tur+eng")
             and type(a["monitor"]) is int
             and 1 <= a["monitor"] <= 32,
             "monitor required",
         )
+        if "target" in a:
+            target = a["target"]
+            require(
+                isinstance(target, dict)
+                and set(target) == {"id", "title"}
+                and type(target["id"]) is int
+                and target["id"] > 0,
+                "Invalid target ID",
+            )
+            text_field(target["title"], "window title", 256)
         box = a["box"]
         require(
             isinstance(box, list)
@@ -34,7 +48,8 @@ def validate_args(op, a):
         return
     require(
         a.keys() == {"window", "window_id", "action", "x", "y"}
-        and a["action"] in ("move", "click", "Left", "Right", "Up", "Down"),
+        and a["action"]
+        in ("move", "click", "scroll-up", "scroll-down", "Left", "Right", "Up", "Down"),
         "unsupported input",
     )
     require(
@@ -167,39 +182,48 @@ def perform(p, op, a, check, emit):
             require(
                 x + w <= m["width"] and y + h <= m["height"], "region outside monitor"
             )
+
+            def selected():
+                if "target" not in a:
+                    return True
+                t = a["target"]
+                left = m["left"] + x
+                top = m["top"] + y
+                return any(
+                    row["active"]
+                    and row["id"] == t["id"]
+                    and row["title"] == t["title"]
+                    and row["box"][0] <= left
+                    and row["box"][1] <= top
+                    and row["box"][2] >= left + w
+                    and row["box"][3] >= top + h
+                    for row in window_state()
+                )
+
+            deadline = time.monotonic() + 5
+            while not selected():
+                check()
+                require(
+                    time.monotonic() < deadline,
+                    "Focus the selected window in its reviewed region",
+                )
+                time.sleep(0.05)
+            check()
             shot = screen.grab(
                 dict(left=m["left"] + x, top=m["top"] + y, width=w, height=h)
             )
+            require(selected(), "Target changed during capture")
             im = Image.frombytes("RGB", (w, h), shot.rgb)
             result = {"size": [w, h], "sha256": hashlib.sha256(shot.rgb).hexdigest()}
             if op == "ocr":
-                import io
+                from .document_ocr import recognize
 
-                buf = io.BytesIO()
-                im.save(buf, format="PNG")
-                proc = subprocess.Popen(
-                    ["tesseract", "stdin", "stdout"],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
+                result.update(recognize(im, a.get("language", "eng"), check, profile=p))
+                from .reactor.services import protected
+
+                require(
+                    not protected(p, result["text"]), "Protected text in OCR result"
                 )
-                try:
-                    payload = buf.getvalue()
-                    deadline = time.monotonic() + 15
-                    while True:
-                        check()
-                        require(time.monotonic() < deadline, "OCR timeout")
-                        try:
-                            output, _ = proc.communicate(payload, timeout=0.2)
-                            break
-                        except subprocess.TimeoutExpired:
-                            payload = None
-                    require(proc.returncode == 0, "local OCR failed")
-                    result["text"] = output.decode("utf-8", "replace")[:8192]
-                finally:
-                    if proc.poll() is None:
-                        proc.kill()
-                        proc.communicate()
             elif emit and hasattr(emit, "preview"):
                 emit.preview(im)
             check()
@@ -258,19 +282,22 @@ def perform(p, op, a, check, emit):
         before = sample()
         check()
         pointer = mouse.Controller()
-        if a["action"] in ("move", "click"):
+        if a["action"] in ("move", "click", "scroll-up", "scroll-down"):
             pointer.position = (x, y)
             require(
                 tuple(pointer.position) == (x, y) and target() == token,
                 "target changed",
             )
-            if a["action"] == "click":
+            if a["action"] != "move":
                 require(
                     under_pointer(token, x, y),
                     "another window covers the reviewed point",
                 )
                 check()
-                pointer.click(mouse.Button.left)
+                if a["action"] == "click":
+                    pointer.click(mouse.Button.left)
+                else:
+                    pointer.scroll(0, 1 if a["action"] == "scroll-up" else -1)
         else:
             check()
             keyboard.Controller().tap(getattr(keyboard.Key, a["action"].lower()))
@@ -285,3 +312,23 @@ def perform(p, op, a, check, emit):
                 r["id"] == token and r["active"] for r in window_state()
             ),
         }
+
+
+def selected_region(inventory, window_id):
+    """Bind a whole visible window to one monitor in observation coordinates."""
+    row = next((r for r in inventory["windows"] if r["id"] == window_id), None)
+    require(row, "Window missing from observation")
+    x, y, right, bottom = row["box"]
+    for index, m in enumerate(inventory["monitors"], 1):
+        if (
+            m["left"] <= x
+            and m["top"] <= y
+            and right <= m["left"] + m["width"]
+            and bottom <= m["top"] + m["height"]
+        ):
+            return dict(
+                monitor=index,
+                box=[x - m["left"], y - m["top"], right - x, bottom - y],
+                target={"id": row["id"], "title": row["title"]},
+            )
+    raise ValueError("Window spans monitors; select a bounded region instead")

@@ -70,6 +70,7 @@ class Operator:
         self.output = queue.Queue(maxsize=64)
         self.stopping = threading.Event()
         self.active = None
+        self.capture_indicator = None
         self.hidden_preview = None
         self.owned = set()
         self.log = ""
@@ -143,6 +144,25 @@ class Operator:
                 return self.a.toast("Önce çalışan işlemi tamamlayın.")
             dlg.destroy()
             self.active = ident
+            if (
+                allow
+                and req["operation"] == "studio"
+                and req["destination"] in ("screen", "ocr")
+                and req["content"].get("hide_hud")
+            ):
+                indicator = tk.Toplevel(self.a.root)
+                indicator.title("R.A.Y.A · Ekran yakalama")
+                indicator.attributes("-topmost", True)
+                ttk.Button(
+                    indicator,
+                    text="Ekran yakalama · Durdur",
+                    command=self.cancel_active,
+                ).pack()
+                indicator.protocol("WM_DELETE_WINDOW", self.cancel_active)
+                self.capture_indicator = indicator
+                self.a.root.withdraw()
+                indicator.deiconify()
+                indicator.update_idletasks()
             self.thread = threading.Thread(
                 target=execute,
                 args=(
@@ -289,6 +309,38 @@ class Operator:
                     self.done(value)
                 else:
                     self.show(value)
+                    if (
+                        self.active
+                        and isinstance(value, dict)
+                        and value.get("state") == "completed"
+                        and isinstance(value.get("result"), dict)
+                        and value["result"].get("file")
+                    ):
+                        req = self.p.get("requests", self.active)
+                        if req and req["operation"] == "studio":
+                            preference = self.p.get(
+                                "output_locations",
+                                req["destination"],
+                                self.p.get("output_locations", "default", "exports"),
+                            )
+                            destination = req["content"].get("destination", "exports")
+                            if destination == "exports":
+                                destination = preference
+                            if destination != "exports":
+                                from ..files import proposal
+
+                                try:
+                                    with self.p.transaction():
+                                        transfer = proposal(
+                                            self.p,
+                                            "file-copy",
+                                            destination,
+                                            value["result"]["file"],
+                                        )
+                                    self.track(transfer)
+                                    self.inspect(transfer["id"])
+                                except (ValueError, OSError) as exc:
+                                    self.error(exc)
         if self.thread and (self.thread.is_alive() or not self.output.empty()):
             self.schedule()
         else:
@@ -297,6 +349,10 @@ class Operator:
                 and self.p.get("requests", self.active, {}).get("state") != "pending"
             ):
                 self.owned.discard(self.active)
+            if self.capture_indicator:
+                self.capture_indicator.destroy()
+                self.capture_indicator = None
+                self.a.root.deiconify()
             self.thread = self.proc = self.active = self.done = (
                 self.existing_request
             ) = None

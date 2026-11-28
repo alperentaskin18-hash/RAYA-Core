@@ -94,7 +94,15 @@ def paragraph(d, xy, text, size, width, color):
     d.multiline_text(xy, "\n".join(lines), font=f, fill=color, spacing=4)
 
 
-def plate(i, s, t):
+def plate(
+    i,
+    s,
+    t,
+    *,
+    heading="A pocket atlas of tides",
+    series="FIELD NOTES   /   COAST",
+    animated=False,
+):
     kind = s["scene"]
     index = ("shore", "orbit", "harbor", "chart").index(kind)
     bg, deep, foam, sun = PALETTES[index]
@@ -150,11 +158,19 @@ def plate(i, s, t):
                 )
                 d.line((x, y, x, y - 44), fill=sun, width=3)
     d.rectangle((0, 0, 540, 146), fill=bg)
-    d.text((32, 38), "FIELD NOTES   /   COAST", font=font(17), fill=foam)
-    d.text((32, 73), "A pocket atlas of tides", font=font(37), fill="#fff4da")
+    d.text((32, 38), series, font=font(17), fill=foam)
+    d.text((32, 73), heading, font=font(37), fill="#fff4da")
     d.rectangle((0, 682, 540, 960), fill=bg)
     d.text((32, 700), s["title"], font=font(30), fill=sun)
-    paragraph(d, (32, 761), s["caption"], 24, 473, "#fff4da")
+    caption = s["caption"]
+    if animated:
+        visible = (
+            max(1, round(min(1, t / 0.42) * len(caption.split())))
+            if i
+            else len(caption.split())
+        )
+        caption = " ".join(caption.split()[:visible])
+    paragraph(d, (32, 761), caption, 24, 473, "#fff4da")
     d.line((32, 910, 508, 910), fill=deep, width=3)
     d.line((32, 910, 32 + 476 * min(1, t / s["seconds"]), 910), fill=foam, width=3)
     return im

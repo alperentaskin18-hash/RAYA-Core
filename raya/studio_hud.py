@@ -124,46 +124,84 @@ def show_workspace(app, spec):
     )
     app.place_workspace()
     fields = []
-    for index, item in enumerate(spec["components"]):
-        ttk.Label(w, text=item["label"]).pack(anchor="w")
-        v = item["value"]
-        if item["kind"] == "form":
-            field = ttk.Entry(w)
-            field.insert(0, v)
-            field.pack(fill="x")
-            fields.append((index, field))
-        elif item["kind"] == "chart":
-            c = tk.Canvas(w, width=340, height=90)
-            c.pack()
-            lo, hi = min(0, min(v)), max(0, max(v))
-            y = lambda n: 84 - 78 * (n - lo) / (hi - lo or 1)
-            for i, n in enumerate(v):
-                c.create_rectangle(
-                    4 + 332 * i / len(v),
-                    y(0),
-                    4 + 332 * (i + 1) / len(v),
-                    y(n),
-                    fill="#27c8df",
+
+    def components(w, items, path):
+        for index, item in enumerate(items):
+            ttk.Label(w, text=item["label"]).pack(anchor="w")
+            v = item["value"]
+            if item["kind"] == "tabs":
+                tabs = ttk.Notebook(w)
+                tabs.pack(fill="both", expand=True)
+                for n, tab in enumerate(v):
+                    page = ttk.Frame(tabs, padding=6)
+                    tabs.add(page, text=tab["title"])
+                    components(
+                        page,
+                        tab["components"],
+                        path + (index, "value", n, "components"),
+                    )
+            elif item["kind"] == "form":
+                field = ttk.Entry(w)
+                field.insert(0, v)
+                field.pack(fill="x")
+                fields.append((path + (index,), field))
+            elif item["kind"] == "chart":
+                c = tk.Canvas(w, width=340, height=90)
+                c.pack()
+                lo, hi = min(0, min(v)), max(0, max(v))
+                y = lambda n: 84 - 78 * (n - lo) / (hi - lo or 1)
+                for i, n in enumerate(v):
+                    c.create_rectangle(
+                        4 + 332 * i / len(v),
+                        y(0),
+                        4 + 332 * (i + 1) / len(v),
+                        y(n),
+                        fill="#27c8df",
+                    )
+            elif item["kind"] == "progress":
+                ttk.Progressbar(w, maximum=100, value=v).pack(fill="x")
+            elif item["kind"] == "table":
+                table = ttk.Treeview(
+                    w,
+                    columns=list(range(len(v[0]))),
+                    show="headings",
+                    height=min(8, len(v)),
                 )
-        elif item["kind"] == "preview":
-            try:
-                with Image.open(image_path(app.profile, v), formats=["PNG"]) as im:
-                    if im.width * im.height > 8_000_000:
-                        raise ValueError("Önizleme çok büyük")
-                    im.thumbnail((480, 240))
-                    photo = ImageTk.PhotoImage(im, master=w)
-                lab = ttk.Label(w, image=photo)
-                lab.image = photo
-                lab.pack()
-            except (ValueError, OSError) as e:
-                ttk.Label(w, text=str(e)).pack()
-        else:
-            ttk.Label(w, text=v, wraplength=480).pack(anchor="w")
+                for i, title in enumerate(v[0]):
+                    table.heading(i, text=title)
+                for row in v[1:]:
+                    table.insert("", "end", values=row)
+                table.pack(fill="x")
+            elif item["kind"] == "action":
+                ttk.Button(
+                    w, text=item["label"], command=lambda op=v: open_studio(app, op)
+                ).pack()
+            elif item["kind"] == "preview":
+                try:
+                    with Image.open(image_path(app.profile, v), formats=["PNG"]) as im:
+                        if im.width * im.height > 8_000_000:
+                            raise ValueError("Önizleme çok büyük")
+                        im.thumbnail((480, 240))
+                        photo = ImageTk.PhotoImage(im, master=w)
+                    lab = ttk.Label(w, image=photo)
+                    lab.image = photo
+                    lab.pack()
+                except (ValueError, OSError) as e:
+                    ttk.Label(w, text=str(e)).pack()
+            else:
+                ttk.Label(w, text=v, wraplength=480).pack(anchor="w")
+
+    components(w, spec["components"], ())
 
     def save():
-        updated = dict(spec, components=[dict(item) for item in spec["components"]])
-        for index, field in fields:
-            updated["components"][index]["value"] = field.get()
+        import copy
+
+        updated = copy.deepcopy(spec)
+        for path, field in fields:
+            node = updated["components"]
+            for key in path:
+                node = node[key]
+            node["value"] = field.get()
         review(app, "workspace", updated)
 
     if fields:
@@ -180,7 +218,7 @@ def review(app, op, args):
         app.operator.error(e)
 
 
-def open_studio(app):
+def advanced_studio(app):
     if "studio" in app.root.children:
         app.root.children["studio"].lift()
         return
@@ -298,3 +336,9 @@ def open_studio(app):
     ttk.Button(w, text="Acil durdur (Ctrl+Shift+Esc)", command=app.stop_studio).pack(
         fill="x"
     )
+
+
+def open_studio(app, initial="dashboard"):
+    from .workbench import open_panel
+
+    open_panel(app, initial)

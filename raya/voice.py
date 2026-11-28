@@ -108,13 +108,18 @@ class Segmenter:
         self.preroll = deque(maxlen=8)
         self.frames = self.quiet = 0
         self.partial = ""
+        self.noise_floor = 0.0
 
     def feed(self, pcm):
         level, points = analyze(pcm)
         self.emit("wave", points)
+        threshold = max(
+            self.cfg["threshold"], min(self.cfg["threshold"] * 2, self.noise_floor * 2)
+        )
         if not self.frames:
             self.preroll.append(pcm)
-            if level < self.cfg["threshold"]:
+            if level < threshold:
+                self.noise_floor = 0.92 * self.noise_floor + 0.08 * level
                 return
             self.decoder.start()
             self.emit("activity", True)
@@ -122,7 +127,7 @@ class Segmenter:
                 self.decoder.feed(before)
             self.preroll.clear()
         self.frames += 1
-        self.quiet = self.quiet + 1 if level < self.cfg["threshold"] else 0
+        self.quiet = self.quiet + 1 if level < threshold else 0
         partial = self.decoder.feed(pcm)
         if partial and partial != self.partial:
             self.partial = partial
@@ -149,9 +154,9 @@ class WakeGate:
 
     def normalize(self, words):
         return [
-            w.translate(str.maketrans("Iİ", "ıi")).casefold()
+            w.strip(".,!?:;").translate(str.maketrans("Iİ", "ıi")).casefold()
             if self.language == "tr"
-            else w.casefold()
+            else w.strip(".,!?:;").casefold()
             for w in words
         ]
 
@@ -185,6 +190,19 @@ def propose_turn(profile, transcript, history):
     for prefix in ("copy ", "panoya kopyala "):
         if transcript.casefold().startswith(prefix):
             return desktop.plan(profile, "copy", {"text": transcript[len(prefix) :]})
+    from .intents import interpret
+
+    intent = interpret(profile, transcript)
+    if intent is not None:
+        require(
+            isinstance(intent, dict) and intent.get("state") == "pending",
+            "Komutu metin panelinde netleştirin",
+        )
+        return intent
+    if profile.get("chat_settings", "active"):
+        from .context import prepare
+
+        return prepare(profile, transcript)
     prompt = json.dumps(
         {"conversation": list(history)[-4:], "user": transcript}, ensure_ascii=False
     )

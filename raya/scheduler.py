@@ -97,7 +97,18 @@ def tick(p, now=None, ram=None):
                 rule["at"] += ((now - rule["at"]) // step + 1) * step
             else:
                 rule["enabled"] = False
-            msg = dict(time=now, rule=key, message=rule["message"])
+            hours = p.get("quiet_hours", "active", {})
+            h = time.localtime(now).tm_hour
+            start, end = hours.get("start", 0), hours.get("end", 0)
+            muted = start <= h < end if start <= end else h >= start or h < end
+            msg = dict(
+                time=now,
+                rule=key,
+                message=rule["message"],
+                category=rule["kind"],
+                read=False,
+                quiet=muted,
+            )
             p.put("notifications", uuid4().hex, msg)
             delivered.append(msg)
             p.put("schedules", key, rule)
@@ -123,7 +134,7 @@ class Scheduler:
             while not self.stop.wait(1):
                 try:
                     for msg in tick(p):
-                        if not self.messages.full():
+                        if not msg.get("quiet") and not self.messages.full():
                             self.messages.put_nowait(msg["message"])
                 except sqlite3.OperationalError:
                     continue

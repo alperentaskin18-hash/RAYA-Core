@@ -266,11 +266,31 @@ def open_voice(root, profile, *, on_state=None, on_wave=None, strict_only=False)
         text, result = data
         current = None
         busy = ""
-        if result["state"] != "completed" or result["operation"] != "ai-generate":
+        if result["state"] != "completed" or result["operation"] not in {
+            "ai-generate",
+            "studio",
+        }:
             detail.set(result.get("error", result["state"]))
         else:
             output = result["result"]
             answer = output.get("text", "") if isinstance(output, dict) else ""
+            if result["operation"] == "studio":
+                answer = "İşlem tamamlandı. " + str(
+                    next(
+                        (
+                            output[k]
+                            for k in (
+                                "file",
+                                "workspace",
+                                "project",
+                                "schedule",
+                                "saved",
+                            )
+                            if isinstance(output, dict) and k in output
+                        ),
+                        result["destination"],
+                    )
+                )
             if not answer:
                 detail.set("Seslendirilebilir yanıt yok")
                 state()

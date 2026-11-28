@@ -68,14 +68,19 @@ def workshop():
     return im
 
 
-def draw_rig(d, x, floor, t, travel, reach, expression, scale=1):
+def draw_rig(
+    d, x, floor, t, travel, reach, expression, scale=1, *, pose="stand", accent=TEAL
+):
     def coord(dx, dy):
         return (x + dx * scale, floor + dy * scale)
 
     phase = t * math.tau * 1.15
     bob = abs(math.sin(phase)) * 5 * travel
-    hip = coord(0, -74 + bob)
-    shoulder = coord(5 + 9 * reach, -124 + bob)
+    hip = coord(-20 if pose == "sit" else 0, (-48 if pose == "sit" else -74) + bob)
+    shoulder = coord(
+        (-16 if pose == "sit" else 5) + 9 * reach,
+        (-99 if pose == "sit" else -124) + bob,
+    )
 
     def limb(start, end, length, width, color, side):
         knee = bend(start, end, length * scale, side)
@@ -100,7 +105,7 @@ def draw_rig(d, x, floor, t, travel, reach, expression, scale=1):
         d.line(
             (foot, (foot[0] + 12 * scale, foot[1])), fill=ORANGE, width=int(8 * scale)
         )
-    d.line((hip, shoulder), fill=TEAL, width=int(19 * scale))
+    d.line((hip, shoulder), fill=accent, width=int(19 * scale))
     end = coord(19 + 39 * reach + 12 * math.sin(phase) * travel, -76 - 38 * reach + bob)
     limb(
         shoulder,
@@ -111,7 +116,10 @@ def draw_rig(d, x, floor, t, travel, reach, expression, scale=1):
         1,
     )
     limb(shoulder, end, 34, 8, LIGHT, -1)
-    cx, cy = coord(7 + 10 * reach, -148 + bob)
+    cx, cy = coord(
+        (-12 if pose == "sit" else 7) + 10 * reach,
+        (-124 if pose == "sit" else -148) + bob,
+    )
     d.ellipse(
         (cx - 22 * scale, cy - 22 * scale, cx + 22 * scale, cy + 22 * scale),
         fill=LIGHT,

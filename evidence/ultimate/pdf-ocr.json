@@ -1,0 +1,71 @@
+{
+  "text": "A river passes the old tower.",
+  "words": [
+    {
+      "text": "A",
+      "confidence": 95.628204,
+      "box": [
+        71,
+        128,
+        73,
+        83
+      ]
+    },
+    {
+      "text": "river",
+      "confidence": 95.431595,
+      "box": [
+        190,
+        125,
+        249,
+        86
+      ]
+    },
+    {
+      "text": "passes",
+      "confidence": 96.72171,
+      "box": [
+        484,
+        146,
+        366,
+        88
+      ]
+    },
+    {
+      "text": "the",
+      "confidence": 96.830894,
+      "box": [
+        894,
+        125,
+        174,
+        86
+      ]
+    },
+    {
+      "text": "old",
+      "confidence": 96.83165,
+      "box": [
+        1117,
+        125,
+        153,
+        86
+      ]
+    },
+    {
+      "text": "tower.",
+      "confidence": 95.349281,
+      "box": [
+        1319,
+        131,
+        327,
+        80
+      ]
+    }
+  ],
+  "language": "eng",
+  "oriented_size": [
+    2200,
+    470
+  ],
+  "page": 1
+}

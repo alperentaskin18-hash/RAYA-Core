@@ -139,7 +139,7 @@ def frame(t, u, a):
             )
     d.rectangle((0, 0, W, 38), fill="#111a28")
     d.rectangle((0, H - 38, W, H), fill="#111a28")
-    if u < 0.22 or u > 0.88:
+    if a.get("title_card", True) and (u < 0.22 or u > 0.88):
         opacity = int(
             245 * min(1, u / 0.035, (0.22 - u) / 0.04)
             if u < 0.22

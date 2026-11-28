@@ -1,0 +1,21 @@
+{
+  "seconds_to_render": 4.34,
+  "bytes": 1475639,
+  "streams": [
+    {
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 3840,
+      "height": 2160,
+      "duration": "4.000000",
+      "nb_frames": "48"
+    },
+    {
+      "codec_name": "aac",
+      "codec_type": "audio",
+      "duration": "4.000000",
+      "nb_frames": "64"
+    }
+  ],
+  "renderer": "CPU procedural raster, FFmpeg output scaling"
+}

@@ -1,0 +1,12 @@
+{
+  "3.11": {
+    "tests": 107,
+    "seconds": 21.763,
+    "display": "Linux Xorg virtual display"
+  },
+  "3.12": {
+    "tests": 107,
+    "seconds": 22.548,
+    "display": "Linux Xorg virtual display"
+  }
+}

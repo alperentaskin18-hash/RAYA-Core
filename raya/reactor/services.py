@@ -200,6 +200,11 @@ def command(p, text):
     if cmd == "/çalıştır":
         key, _, argument = args.partition(" ")
         return plan_run(p, key, argument)
+    from ..intents import interpret
+
+    local = interpret(p, text)
+    if local is not None:
+        return local
     require(
         cmd == "/akış" or not cmd.startswith("/"), "Bilinmeyen komut. /yardım yazın."
     )
@@ -208,9 +213,9 @@ def command(p, text):
         "AI Merkezi üzerinden sıfır maliyet politikasını etkinleştirin.",
     )
     try:
-        return engine.prepare(
-            p, {"prompt": args if cmd == "/akış" else text, "stream": cmd == "/akış"}
-        )
+        from ..context import prepare
+
+        return prepare(p, args if cmd == "/akış" else text, stream=cmd == "/akış")
     except ValueError as exc:
         raise ValueError(
             f"AI Merkezi: rota, keşif, kota ve ücretsiz kullanım kanıtını kontrol edin. {exc}"
@@ -224,7 +229,11 @@ def review(p, ident, fingerprint, allow, emit=None, *, stop=None):
         require(not protected(p, req), "Korunan istek")
         require(
             req["operation"]
-            in {"studio", "run", "install", "remove", "dev-commit", "ai-generate"},
+            in {"studio", "run", "install", "remove", "dev-commit", "ai-generate"}
+            or (
+                req["operation"] in {"browse", "tone", "export", "speech"}
+                and p.get("command_review", ident) == fingerprint
+            ),
             "Bu işlem için özel Core onay arayüzünü kullanın.",
         )
         if req["operation"] == "ai-generate":
