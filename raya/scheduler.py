@@ -167,6 +167,9 @@ class Scheduler:
             target=self.run, args=(directory,), name="raya-reminders"
         )
         self.thread.start()
+        from .cloud import catalog_worker
+        self.catalog_thread=threading.Thread(target=catalog_worker,args=(directory,self.stop),name="raya-model-catalog")
+        self.catalog_thread.start()
 
     def run(self, directory):
         p = Profile(directory)
@@ -205,3 +208,4 @@ class Scheduler:
     def close(self):
         self.stop.set()
         self.thread.join()
+        self.catalog_thread.join()

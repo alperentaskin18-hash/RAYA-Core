@@ -240,7 +240,7 @@ def perform(p, op, a, check, emit):
     from . import vault
 
     require(
-        vault.read_secret(p, "google-billing-read"),
+        vault.read_secret(p, "google-billing-read") or vault.read_secret(p,"google-oauth-refresh"),
         "Google billing read credential required",
     )
     model = native_model(p, route)

@@ -267,6 +267,7 @@ def prepare(profile, args):
             "max_output_tokens",
             "budget",
             "task_kind",
+            "reasoning_effort",
             "image",
         },
         "unknown generation option",
@@ -338,6 +339,11 @@ def prepare(profile, args):
         content["image"] = dict(ref)
     if cloud.strict(profile):
         content["zero_cost"] = True
+    if "reasoning_effort" in args:
+        require(args["reasoning_effort"] in ("low","medium","high") and cloud.strict(profile),"Geçersiz düşünme bütçesi")
+        content["reasoning_effort"]=args["reasoning_effort"]
+    if cloud.strict(profile) and not tools and spec is None and not previous and "image" not in args:
+        content["gemini_continuations"]=1
     task_kind = args.get("task_kind", "general")
     require(
         task_kind in {"general", "feature", "repair", "optimize", "reasoning", "tools"},
@@ -359,6 +365,8 @@ def prepare(profile, args):
         route = cfg["routes"].get(name)
         if (
             not route
+            or name == profile.get("hud_routes","voice","gemini-live")
+            or (route["provider"]=="gemini" and ("native-audio" in route["model"].lower() or "live" in route["model"].lower().split("-")))
             or states[name]["state"] != "configured"
             or not required <= set(route.get("features", []))
         ):
@@ -384,6 +392,9 @@ def prepare(profile, args):
                 ),
                 {},
             )
+            if content.get("reasoning_effort") and (route["provider"]!="gemini" or
+                    "reasoning_effort" not in model.get("parameters",[])):
+                return None
             if reservation > model.get(
                 "context_length", model.get("max_model_len", 2**31)
             ):
@@ -697,14 +708,19 @@ def execute(profile, token, content, approved_settings, emit=None):
         if (provider, route["port"]) in deferred:
             continue
         route_key = digest(approved_settings["ai"]["routes"][route["alias"]])
-        for retry in range(content["retries"] + 1):
+        continuation = ""
+        turn = content
+        reservation = route["reservation"]
+        for retry in range(content["retries"] + 2):
+            if retry > content["retries"] and not continuation:
+                break
             if profile.get("ai_cancel", token):
                 raise Cancelled("generation cancelled")
             require(
                 profile.settings() == approved_settings, "provider settings changed"
             )
             require(
-                remaining >= route["reservation"],
+                remaining >= reservation,
                 "approved token reservation exhausted",
             )
             metered = cloud.strict(profile) or provider in cloud.NEW
@@ -716,14 +732,16 @@ def execute(profile, token, content, approved_settings, emit=None):
                         profile,
                         route["alias"],
                         approved_settings["ai"]["routes"][route["alias"]],
-                        content,
-                        route["reservation"],
+                        turn,
+                        reservation,
                         f"{token}/{attempts + 1}",
                     )
                 except ValueError as exc:
+                    if continuation:
+                        raise ValueError("Kesilmiş yanıt için kullanılabilir kota yok.") from None
                     last_error = str(exc)
                     break
-            remaining -= route["reservation"]
+            remaining -= reservation
             attempts += 1
             attempt_id = f"{token}/{attempts}"
             record = dict(
@@ -732,7 +750,7 @@ def execute(profile, token, content, approved_settings, emit=None):
                 provider=provider,
                 model=route["model"],
                 started_at=int(time.time()),
-                reserved_tokens=route["reservation"],
+                reserved_tokens=reservation,
                 state="in_progress",
                 usage={},
             )
@@ -758,7 +776,9 @@ def execute(profile, token, content, approved_settings, emit=None):
             retryable = False
             delay = 0.25 * (retry + 1)
             try:
-                output = exchange(profile, token, route, content, reply)
+                output = exchange(profile, token, route, turn, reply)
+                if continuation:
+                    output["text"]=continuation+output["text"]
                 send("", final=True)
                 record["state"] = "completed"
                 return dict(
@@ -768,6 +788,19 @@ def execute(profile, token, content, approved_settings, emit=None):
                     route=route["alias"],
                     attempts=attempts,
                 )
+            except wire.IncompleteReply:
+                record["state"]="incomplete"
+                require(not continuation and provider=="gemini" and content.get("gemini_continuations")==1 and reply.text
+                        and not any(vault.contains(reply.text,s) for s in vault.values(profile)),
+                        "Yanıt kesildi. Çıktı bütçesini kontrol edin.")
+                continuation=reply.text
+                turn=dict(content,continuation=continuation)
+                reservation=len(encode(wire.payload(route,turn)).encode())+turn["max_output_tokens"]+32
+                current=approved_settings["ai"]["routes"][route["alias"]]
+                model=next((m for m in profile.get("cloud_catalog",route["alias"],{}).get("models",[]) if m["id"]==route["model"]),{})
+                require(reservation<=min(remaining,current.get("context_tokens",32768),model.get("context_length",2**31)),
+                        "Yanıt kesildi; devam için onaylı bütçe yetersiz.")
+                continue
             except Cancelled:
                 record["state"] = "cancelled"
                 raise
@@ -832,6 +865,8 @@ def execute(profile, token, content, approved_settings, emit=None):
                         + int(record["state"] == "failed"),
                     },
                 )
+            if continuation:
+                raise ValueError("Kesilmiş yanıt tamamlanamadı.")
             if not retryable:
                 raise ValueError(last_error)
             if retry < content["retries"]:
