@@ -42,6 +42,45 @@ WORDS = {
 }
 
 
+def explain(raw):
+    rules = [
+        (
+            ("billing", "ücretsiz", "zero-cost", "eligible", "paid"),
+            "Ücretsiz kullanım doğrulanamadı. AI Merkezi’nde proje, hesap ve kota kanıtını yenileyin.",
+        ),
+        (
+            ("401", "credential", "oauth", "api key"),
+            "Hesap yetkisi eksik veya süresi dolmuş. Sağlayıcı hesabını ve kasa kaydını kontrol edin.",
+        ),
+        (
+            ("403", "permission", "denied"),
+            "İzin verilmedi. İstenen işlemin ve hesabın yetkisini kontrol edin.",
+        ),
+        (
+            ("offline", "connection", "timeout", "unavailable"),
+            "Bağlantı kurulamadı. Çevrimdışı ayarı, servis ve bağlantı durumunu kontrol edin.",
+        ),
+        (
+            ("quota", "429", "budget", "token limit"),
+            "Kota veya istek bütçesi yetersiz. Mevcut sınırları kontrol edin.",
+        ),
+        (
+            ("model", "catalog"),
+            "Seçilen model kullanılamıyor. Model kataloğunu ve rota ayarını kontrol edin.",
+        ),
+        (
+            ("invalid", "unknown", "required", "unsupported"),
+            "Girdi veya yapılandırma geçersiz. Alanları ve teknik ayrıntıları kontrol edin.",
+        ),
+    ]
+    for words, message in rules:
+        if any(w in raw.casefold() for w in words):
+            return message
+    if raw.isascii():
+        return "İşlem başarısız. Teknik neden: " + raw[:360]
+    return raw[:600]
+
+
 def describe(value, depth=0):
     if isinstance(value, str):
         return WORDS.get(value, value)

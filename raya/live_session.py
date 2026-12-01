@@ -28,8 +28,15 @@ def binding(p, alias):
     require(
         route and route["provider"] == "gemini", "Yapılandırılmış Gemini rotasını seçin"
     )
+    from .interaction import settings
+
     return digest(
-        [cloud.binding(route), cloud.credential_stamp(p, route), voice.settings(p)]
+        [
+            cloud.binding(route),
+            cloud.credential_stamp(p, route),
+            voice.settings(p),
+            settings(p),
+        ]
     )
 
 
@@ -66,10 +73,20 @@ def save_turn(p, thread, segments, session_id):
             p.put("threads", thread, rows[-40:])
 
 
-def proposal(p, alias, seconds=30, speaker="Aoede", with_context=False):
+def proposal(p, alias, seconds=30, speaker=None, with_context=False):
     from .studio import plan
 
-    args = dict(route=alias, seconds=seconds, voice=speaker, binding=binding(p, alias))
+    from .interaction import settings
+
+    prefs = settings(p)
+    args = dict(
+        route=alias,
+        seconds=seconds,
+        voice=speaker or prefs["speaker"],
+        language=prefs["language"],
+        input_mode=prefs["key"] if prefs["global_ptt"] else "continuous",
+        binding=binding(p, alias),
+    )
     if with_context:
         args["conversation"] = shared_context(p)
     return plan(p, "gemini-live", args)
@@ -77,7 +94,8 @@ def proposal(p, alias, seconds=30, speaker="Aoede", with_context=False):
 
 def validate_args(op, a):
     require(
-        set(a) - {"conversation"} == {"route", "seconds", "voice", "binding"}
+        set(a) - {"conversation", "language", "input_mode"}
+        == {"route", "seconds", "voice", "binding"}
         and a["voice"] in VOICES
         and type(a["seconds"]) is int
         and 5 <= a["seconds"] <= 120
@@ -240,7 +258,8 @@ def perform(p, op, a, check, emit):
     from . import vault
 
     require(
-        vault.read_secret(p, "google-billing-read") or vault.read_secret(p,"google-oauth-refresh"),
+        vault.read_secret(p, "google-billing-read")
+        or vault.read_secret(p, "google-oauth-refresh"),
         "Google billing read credential required",
     )
     model = native_model(p, route)
@@ -262,6 +281,15 @@ def perform(p, op, a, check, emit):
         raise ValueError("Gemini Live için .[live,voice] kurun") from exc
     from .signal_audio import InputGain
 
+    from .interaction import settings
+
+    prefs = settings(p)
+    require(
+        a.get("language", prefs["language"]) == prefs["language"]
+        and a.get("input_mode", prefs["key"] if prefs["global_ptt"] else "continuous")
+        == (prefs["key"] if prefs["global_ptt"] else "continuous"),
+        "Ses ayarları değişti; tekrar inceleyin.",
+    )
     cfg = voice.settings(p)
     token = uuid4().hex
     started = time.monotonic()
@@ -284,6 +312,16 @@ def perform(p, op, a, check, emit):
         incoming = queue.Queue(10)
         playback = queue.Queue(32)
         muted = False
+        meter = getattr(emit, "meter", None)
+        last_meter = 0.0
+
+        def level_event(state, pcm=None):
+            nonlocal last_meter
+            if meter and (pcm is None or time.monotonic() - last_meter >= 0.05):
+                from .signal_audio import level
+
+                last_meter = time.monotonic()
+                meter(state, level(pcm) if pcm else 0)
 
         def capture(indata, frames, timing, status):
             if (
@@ -293,6 +331,7 @@ def perform(p, op, a, check, emit):
                 and not incoming.full()
             ):
                 incoming.put_nowait(bytes(indata))
+                level_event("Listening", bytes(indata))
 
         audio_lock = threading.Lock()
         remainder = b""
@@ -305,6 +344,8 @@ def perform(p, op, a, check, emit):
                         remainder += playback.get_nowait()
                     except queue.Empty:
                         break
+                if remainder:
+                    level_event("Speaking", remainder[: len(outdata)])
                 outdata[:] = remainder[: len(outdata)].ljust(len(outdata), b"\0")
                 remainder = remainder[len(outdata) :]
 
@@ -351,7 +392,7 @@ def perform(p, op, a, check, emit):
                 "voice_config": {"prebuilt_voice_config": {"voice_name": a["voice"]}}
             },
             system_instruction="Use Turkish."
-            if cfg["language"] == "tr"
+            if prefs["language"] == "tr"
             else "Use English.",
         )
         key = engine.credential(p, "gemini", route)
@@ -384,14 +425,7 @@ def perform(p, op, a, check, emit):
                 segments = {"user": "", "assistant": ""}
                 with (
                     audio_client() as sd,
-                    sd.RawInputStream(
-                        device=selected_device(cfg, "microphone"),
-                        samplerate=16000,
-                        channels=1,
-                        dtype="int16",
-                        blocksize=320,
-                        callback=capture,
-                    ),
+                    contextlib.ExitStack() as devices,
                     sd.RawOutputStream(
                         device=selected_device(cfg, "speaker"),
                         samplerate=24000,
@@ -400,8 +434,42 @@ def perform(p, op, a, check, emit):
                         callback=play,
                     ),
                 ):
+                    from .hotkey import SessionKey
+
+                    key_control = None
+                    if prefs["global_ptt"]:
+                        key_control = SessionKey(prefs["key"], prefs["toggle"])
+                        devices.callback(key_control.close)
+                    mic = contextlib.ExitStack()
+                    devices.callback(mic.close)
+                    capturing = False
+
+                    def open_mic():
+                        mic.enter_context(
+                            sd.RawInputStream(
+                                device=selected_device(cfg, "microphone"),
+                                samplerate=16000,
+                                channels=1,
+                                dtype="int16",
+                                blocksize=320,
+                                callback=capture,
+                            )
+                        )
+                        level_event("Listening")
+
+                    if not key_control:
+                        open_mic()
+                        capturing = True
                     if emit:
-                        emit("Mikrofon açık · Gemini Live\n")
+                        emit(
+                            "Gemini Live · "
+                            + (
+                                prefs["key"] + " ile konuş"
+                                if key_control
+                                else "Mikrofon açık"
+                            )
+                            + "\n"
+                        )
 
                     async def send():
                         while True:
@@ -535,6 +603,31 @@ def perform(p, op, a, check, emit):
                             muted = bool(
                                 getattr(emit, "muted", None) and emit.muted.is_set()
                             )
+                            require(
+                                not key_control or not key_control.problem,
+                                "Global tuş bağlantısı kesildi.",
+                            )
+                            wanted = not muted and (
+                                key_control is None or key_control.held.is_set()
+                            )
+                            if wanted and not capturing:
+                                open_mic()
+                                capturing = True
+                            elif not wanted and capturing:
+                                mic.close()
+                                capturing = False
+                                while not incoming.empty():
+                                    pcm = incoming.get_nowait()
+                                    if not muted:
+                                        pcm, _ = gain.process(pcm)
+                                        await live.send_realtime_input(
+                                            audio=types.Blob(
+                                                data=pcm,
+                                                mime_type="audio/pcm;rate=16000",
+                                            )
+                                        )
+                                await live.send_realtime_input(audio_stream_end=True)
+                                level_event("Muted" if muted else "Thinking")
                             if muted:
                                 while not incoming.empty():
                                     try:

@@ -15,7 +15,9 @@ from ..core import Profile
 from . import services
 
 
-def execute(directory, ident, fingerprint, allow, out, stopping, muted=None):
+def execute(
+    directory, ident, fingerprint, allow, out, stopping, muted=None, auto=False
+):
     p = Profile(directory)
     try:
 
@@ -41,9 +43,23 @@ def execute(directory, ident, fingerprint, allow, out, stopping, muted=None):
         emit.review_local = lambda request: out.put(
             ("local-review", (ident, request)), timeout=1
         )
+
+        def meter(state, level):
+            if not stopping.is_set() and out.qsize() < 2:
+                try:
+                    out.put_nowait(("meter", (state, level)))
+                except queue.Full:
+                    pass
+
+        emit.meter = meter
         emit.preview = preview
         emit.muted = muted
         with p.transaction():
+            if auto:
+                from ..interaction import automatic
+
+                if not automatic(p, p.get("requests", ident)):
+                    raise ValueError("Ön izin değişti; isteği yeniden inceleyin.")
             result = services.review(
                 p,
                 ident,
@@ -94,12 +110,24 @@ class Operator:
                 services.visible(self.p, value), ensure_ascii=False, indent=2
             )[:65536]
         text = value if isinstance(value, str) else describe(value)
+        if isinstance(value, dict) and value.get("error"):
+            from ..presentation import explain
+
+            text = explain(str(value["error"]))
         self.log = services.visible(
             self.p, (self.log + ("" if append else "\n") + text)[-65536:]
         )
         if self.window is None or not self.window.winfo_exists():
-            self.window = tk.Toplevel(self.a.root)
-            self.window.title("R.A.Y.A • Konuşma ve işlem sonuçları")
+            self.window = ttk.Frame(self.a.root, name="results", padding=6)
+            self.window.place(
+                relx=0.5, rely=0.08, relwidth=0.70, relheight=0.5, anchor="n"
+            )
+            header = ttk.Frame(self.window)
+            header.pack(fill="x")
+            ttk.Label(header, text="Konuşma ve işlem sonuçları").pack(side="left")
+            ttk.Button(header, text="Gizle", command=self.window.place_forget).pack(
+                side="right"
+            )
             self.box = tk.Text(self.window, wrap="word", width=80, height=22)
             self.box.pack(fill="both", expand=True)
 
@@ -130,6 +158,11 @@ class Operator:
             ttk.Button(
                 self.window, text="İsteği iptal et", command=self.cancel_active
             ).pack()
+        if not self.window.winfo_manager():
+            self.window.place(
+                relx=0.5, rely=0.08, relwidth=0.70, relheight=0.5, anchor="n"
+            )
+        self.window.lift()
         self.box.configure(state="normal")
         self.box.delete("1.0", "end")
         self.box.insert("1.0", self.log)
@@ -137,7 +170,11 @@ class Operator:
         self.box.configure(state="disabled")
 
     def error(self, exc):
-        self.a.toast(str(services.visible(self.p, str(exc))))
+        from ..presentation import explain
+
+        raw = str(services.visible(self.p, str(exc)))
+        self.show({"error": raw})
+        self.a.toast(explain(raw))
 
     def submit(self, text):
         if self.active and text.strip().casefold() in (
@@ -152,11 +189,35 @@ class Operator:
             if isinstance(result, dict) and result.get("state") == "pending":
                 self.track(result)
                 self.show("Siz: " + text)
-                self.inspect(result["id"])
+                self.offer(result)
             else:
                 self.show(services.visible(self.p, result))
         except (ValueError, OSError, RuntimeError) as e:
             self.error(e)
+
+    def offer(self, req):
+        from ..interaction import automatic
+
+        if not self.thread and not self.proc and automatic(self.p, req):
+            self.active = req["id"]
+            self.thread = threading.Thread(
+                target=execute,
+                args=(
+                    self.p.directory,
+                    req["id"],
+                    req["digest"],
+                    True,
+                    self.output,
+                    self.stopping,
+                    self.muted,
+                    True,
+                ),
+                name="reactor-scoped",
+            )
+            self.thread.start()
+            self.schedule()
+        else:
+            self.inspect(req["id"])
 
     def track(self, result):
         if isinstance(result, dict):
@@ -206,6 +267,19 @@ class Operator:
         ttk.Button(dlg, text="Teknik ayrıntılar", command=raw).pack()
         view.configure(state="disabled")
 
+        from ..interaction import repeatable, chat_scope, settings
+        from ..studio import epoch
+
+        repeat = tk.BooleanVar(dlg, value=False)
+        if (
+            req["state"] == "pending"
+            and settings(self.p)["mode"] != "MANUEL"
+            and repeatable(req)
+        ):
+            ttk.Checkbutton(
+                dlg, text="Aynı metin, rota ve bütçeye tekrar izin ver", variable=repeat
+            ).pack()
+
         def choose(allow):
             if parent_session is not None:
                 from ..live_session import LOCAL_TASKS
@@ -239,6 +313,9 @@ class Operator:
                 return
             if self.thread or self.proc:
                 return self.a.toast("Önce çalışan işlemi tamamlayın.")
+            if allow and repeat.get() and repeatable(req):
+                with self.p.transaction():
+                    self.p.put("chat_grants", chat_scope(req), epoch(self.p))
             dlg.destroy()
             self.active = ident
             if (
@@ -355,7 +432,10 @@ class Operator:
                 kind, value = self.output.get_nowait()
             except queue.Empty:
                 break
-            if kind == "local-review":
+            if kind == "meter":
+                self.a.voice_changed(value[0])
+                self.a.draw_ring(value[1])
+            elif kind == "local-review":
                 parent, receipt = value
                 self.owned.add(receipt)
                 if self.active == parent:
@@ -428,6 +508,7 @@ class Operator:
                 self.track(value)
                 value = services.visible(self.p, value)
                 if self.done:
+                    self.show(value)
                     self.done(value)
                 else:
                     self.show(value)
@@ -488,6 +569,11 @@ class Operator:
                 self.capture_indicator.destroy()
                 self.capture_indicator = None
                 self.a.root.deiconify()
+            if self.active:
+                r = self.p.get("requests", self.active, {})
+                if r.get("destination") == "gemini-live":
+                    self.a.voice_changed("Error" if r["state"] == "failed" else "Idle")
+                    self.a.draw_ring(0)
             self.thread = self.proc = self.active = self.done = (
                 self.existing_request
             ) = None

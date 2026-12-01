@@ -29,7 +29,7 @@ class VoiceEvents(queue.Queue):
             self.overflow.set()
 
 
-def _execute_request(directory, req, text, tag, events):
+def _execute_request(directory, req, text, tag, events, auto=False):
     p = Profile(directory)
     try:
         with p.transaction():
@@ -37,6 +37,11 @@ def _execute_request(directory, req, text, tag, events):
                 if p.get("requests", req["id"])["state"] == "pending":
                     decide(p, req["id"], req["digest"], False)
                 return
+            if auto:
+                from .interaction import automatic
+
+                if not automatic(p, p.get("requests", req["id"])):
+                    raise ValueError("Ön izin değişti; isteği yeniden inceleyin.")
             result = decide(p, req["id"], req["digest"], True, stop=tag)
         events.put((tag, "receipt", (text, result)))
     finally:
@@ -49,6 +54,12 @@ def _play_reply(cfg, answer, tag, events):
         with contextlib.closing(voice_audio.local_pcm(cfg, answer, tag)) as pcm:
             for chunk in pcm:
                 yield chunk
+                if not tag.is_set():
+                    from .signal_audio import level
+
+                    events.put(
+                        (tag, "play-level", level(chunk[1]) * cfg["volume"] / 100)
+                    )
                 if first and not tag.is_set():
                     events.put((tag, "speaking", None))
                     first = False
@@ -58,14 +69,31 @@ def _play_reply(cfg, answer, tag, events):
 
 
 def open_voice(
-    root, profile, *, on_state=None, on_wave=None, strict_only=False, on_live=None
+    root,
+    profile,
+    *,
+    on_state=None,
+    on_wave=None,
+    strict_only=False,
+    on_live=None,
+    embedded=False,
+    on_result=None,
+    on_meter=None,
 ):
     # Only one voice session may own this HUD's devices.
     if "voice" in root.children:
         root.children["voice"].lift()
         return
-    panel = tk.Toplevel(root, name="voice")
-    panel.title("Konuşma")
+    from . import interaction
+
+    prefs = interaction.settings(profile)
+    global_key = None
+    if embedded:
+        panel = ttk.Frame(root, name="voice", padding=8)
+        panel.place(relx=0.5, rely=0.77, anchor="s")
+    else:
+        panel = tk.Toplevel(root, name="voice")
+        panel.title("Konuşma")
     cfg = voice.settings(profile)
     gate = voice.WakeGate(cfg["wake"], cfg["language"])
     status = tk.StringVar(panel, value="Boşta")
@@ -176,7 +204,7 @@ def open_voice(
         open_audio_settings(panel, profile, update_config)
 
     def start():
-        nonlocal consent, born
+        nonlocal consent, born, global_key
         if consent:
             return
         if "audio_settings" in panel.children:
@@ -203,6 +231,15 @@ def open_voice(
             return
         if closed.is_set():
             return
+        if embedded and prefs["global_ptt"]:
+            from .hotkey import SessionKey
+
+            try:
+                global_key = SessionKey(prefs["key"], prefs["toggle"])
+            except (OSError, ValueError) as exc:
+                detail.set(str(exc))
+                return
+            cfg["hands_free"] = False
         consent = True
         born = time.monotonic()
         start_button.configure(state="disabled")
@@ -219,7 +256,8 @@ def open_voice(
         nonlocal pending, current, busy
         pending = req
         tag = turn
-        ok = dialogs.askyesno(
+        auto = embedded and interaction.automatic(profile, req)
+        ok = auto or dialogs.askyesno(
             "Sesli işlem onaylansın mı?",
             json.dumps(req, ensure_ascii=True, indent=2),
             parent=panel,
@@ -238,7 +276,7 @@ def open_voice(
             # The Windows clipboard adapter owns a Tk interpreter.
             _execute_request(profile.directory, req, text, tag, events)
         else:
-            run(_execute_request, tag, profile.directory, req, text, tag, events)
+            run(_execute_request, tag, profile.directory, req, text, tag, events, auto)
 
     def review():
         if not consent or not draft.get().strip() or pending:
@@ -266,6 +304,8 @@ def open_voice(
     def receipt(data):
         nonlocal busy, current
         text, result = data
+        if on_result:
+            on_result(result)
         current = None
         busy = ""
         if result["state"] != "completed" or result["operation"] not in {
@@ -318,6 +358,8 @@ def open_voice(
         if closed.is_set():
             return
         closed.set()
+        if global_key:
+            global_key.close()
         if on_wave:
             on_wave(())
         if on_state:
@@ -350,6 +392,14 @@ def open_voice(
             close()
             return
         try:
+            if global_key:
+                if global_key.problem:
+                    close()
+                    return
+                if global_key.held.is_set():
+                    press(None)
+                else:
+                    held.clear()
             for _ in range(32):
                 if closed.is_set() or events.empty():
                     break
@@ -390,8 +440,13 @@ def open_voice(
                         interrupt()
                         draft.set(text)
                         detail.set("Göndermeden önce metni inceleyin.")
+                        if global_key:
+                            review()
                 elif kind == "receipt":
                     receipt(value)
+                elif kind == "play-level":
+                    if on_meter:
+                        on_meter(value)
                 elif kind == "speaking":
                     busy = "Speaking"
                 elif kind == "played":
@@ -433,21 +488,19 @@ def open_voice(
             if r["provider"] == "gemini"
         ]
         if aliases:
-            from tkinter import simpledialog
 
             def start_live():
                 if busy or consent:
                     detail.set("Önce yerel ses oturumunu bitirin.")
                     return
-                alias = simpledialog.askstring(
-                    "Gemini Live",
-                    "İzin verilecek rota: " + ", ".join(aliases),
-                    initialvalue=aliases[0],
-                    parent=panel,
-                )
-                if alias in aliases:
-                    close()
-                    on_live("canlı ses " + alias)
+                alias = prefs["voice"]
+                if alias not in aliases:
+                    detail.set(
+                        "Ayarlar → Etkileşim bölümünde Gemini ses rotasını seçin."
+                    )
+                    return
+                close()
+                on_live("canlı ses " + alias + " 30 " + prefs["speaker"])
 
             ttk.Button(row, text="Gemini Live", command=start_live).pack(side="left")
     settings_button = ttk.Button(row, text="Ayarlar", command=preferences)
@@ -462,7 +515,8 @@ def open_voice(
     ttk.Button(row, text="İsteği incele", command=review).pack(side="left")
     ttk.Button(row, text="Kes", command=interrupt).pack(side="left")
     ttk.Button(row, text="Oturumu bitir", command=close).pack(side="left")
-    panel.protocol("WM_DELETE_WINDOW", close)
+    if not embedded:
+        panel.protocol("WM_DELETE_WINDOW", close)
 
     def destroyed(event):
         if event.widget is panel:

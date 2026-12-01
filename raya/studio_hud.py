@@ -213,7 +213,7 @@ def review(app, op, args):
         with app.profile.transaction():
             req = studio.plan(app.profile, op, args)
         app.operator.track(req)
-        app.operator.inspect(req["id"])
+        app.operator.offer(req)
     except (ValueError, TypeError, KeyError, OSError) as e:
         app.operator.error(e)
 

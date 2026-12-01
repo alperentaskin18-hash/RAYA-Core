@@ -411,12 +411,18 @@ class Pages:
         self.button(
             (853, 515, 1598, 559), "Ses ve Konuşma Ayarları", self.a.audio_settings
         )
-        self.text(853, 592, "Klavye kısayolları", 16, WHITE, True)
+        from ..interaction import panel
+
+        self.button(
+            (853, 562, 1598, 605),
+            "Etkileşim · Yetki, rotalar ve global tuş",
+            lambda: panel(self.a),
+        )
         for i, (k, v) in enumerate(
             [
                 ("F11", "Tam ekran geçişi"),
                 ("F6", "30 / 60 FPS"),
-                ("F8", "Render ölçümü"),
+                ("F9", "Render ölçümü"),
                 ("Space", "Animasyonu duraklat"),
                 ("Ctrl + 1–7", "Sekme değiştir"),
                 ("ESC", "Tam ekrandan çık / kapat"),

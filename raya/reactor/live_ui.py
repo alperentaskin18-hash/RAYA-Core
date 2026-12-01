@@ -297,7 +297,7 @@ class LiveApp:
         self.root.bind("<Escape>", self.escape)
         self.root.bind("<space>", self.pause)
         self.root.bind("<F6>", self.toggle_fps)
-        self.root.bind("<F8>", self.stats)
+        self.root.bind("<F9>", self.stats)
         self.canvas.bind("<Configure>", self.resize)
         self.canvas.bind("<Button-1>", self.click)
         self.canvas.bind("<Motion>", self.provider_hover)
@@ -528,6 +528,12 @@ class LiveApp:
         menu.add_command(label="Rotayı kaldır…", command=remove)
         menu.tk_popup(event.x_root, event.y_root)
 
+    def present_receipt(self, result):
+        from ..presentation import preview
+
+        if result.get("state") == "completed":
+            preview(self, result)
+
     def audio_settings(self):
         from ..audio_settings import open_audio_settings
 
@@ -754,6 +760,8 @@ class LiveApp:
             679,
             {
                 "Idle": "Ses: boşta",
+                "Muted": "Sessiz",
+                "Error": "Ses hatası",
                 "Interrupted": "Kesildi",
                 "Thinking": "Düşünüyor",
                 "Speaking": "Konuşuyor",
@@ -927,6 +935,7 @@ class LiveApp:
             return
         self.wave = samples
         self.canvas.delete("input_wave")
+        self.draw_ring(max(map(abs, samples), default=0) / 32768)
         xs = (1175, 1186, 1198, 1210, 1222, 1343, 1355, 1367, 1379, 1390)
         for i, x in enumerate(xs):
             group = samples[i * len(samples) // 10 : (i + 1) * len(samples) // 10]
@@ -939,10 +948,34 @@ class LiveApp:
                 tags="input_wave",
             )
 
+    def draw_ring(self, level=0):
+        self.canvas.delete("mic_ring")
+        if self.selected != "Ana Sayfa":
+            return
+        colors = {
+            "Idle": "#26748b",
+            "Listening": "#42e5ff",
+            "Thinking": "#488fff",
+            "Speaking": "#89faff",
+            "Muted": "#74939a",
+            "Error": "#fa836e",
+            "Interrupted": "#74939a",
+        }
+        strength = max(0, min(1, level))
+        radius = 32 + 6 * strength
+        self.canvas.create_oval(
+            *self.xy(1283 - radius, 806 - radius),
+            *self.xy(1283 + radius, 806 + radius),
+            outline=colors.get(self.voice_state, "#26748b"),
+            width=max(1, round((1 + 3 * strength) * self.s)),
+            tags="mic_ring",
+        )
+
     def voice_changed(self, state):
         if self.closed:
             return
         self.voice_state = state
+        self.draw_ring()
         if self.selected == "Ana Sayfa":
             self.static_text()
 
@@ -1073,6 +1106,12 @@ class LiveApp:
                 on_wave=self.draw_wave,
                 strict_only=True,
                 on_live=self.operator.submit,
+                embedded=True,
+                on_meter=self.draw_ring,
+                on_result=lambda result: (
+                    self.operator.show(services.visible(self.profile, result)),
+                    self.present_receipt(result),
+                ),
             )
         elif y < 60 and 369 < x < 1286:
             for n, ic, l, r in v3.NAV:
