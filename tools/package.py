@@ -8,6 +8,12 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+MEGA03.md
+evidence/mega03/live-fixture.json
+evidence/mega03/measurements.json
+raya/hotkey.py
+raya/interaction.py
+tests/test_mega03.py
 EVOLUTION.md
 evidence/evolution/regression.json
 evidence/evolution/workflows.json
