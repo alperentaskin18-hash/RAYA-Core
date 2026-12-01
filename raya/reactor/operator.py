@@ -112,6 +112,11 @@ class Operator:
         from ..presentation import describe
 
         if not isinstance(value, str):
+            if self.window is not None and self.window.winfo_exists():
+                for name in ("artifact", "retrylive"):
+                    previous = self.window.children.get(name)
+                    if previous is not None:
+                        previous.destroy()
             self.details = json.dumps(
                 services.visible(self.p, value), ensure_ascii=False, indent=2
             )[:65536]

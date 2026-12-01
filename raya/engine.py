@@ -801,6 +801,11 @@ def execute(profile, token, content, approved_settings, emit=None):
             try:
                 output = exchange(profile, token, route, turn, reply)
                 if continuation:
+                    if (
+                        not output["text"].strip()
+                        or output["text"].strip() == continuation.strip()
+                    ):
+                        raise wire.IncompleteReply("Devam isteği yeni içerik üretmedi.")
                     output["text"] = continuation + output["text"]
                     require(
                         not any(
@@ -865,6 +870,10 @@ def execute(profile, token, content, approved_settings, emit=None):
                 record["state"] = "cancelled"
                 raise Cancelled("generation interrupted") from None
             except Rejected as exc:
+                if continuation:
+                    raise ValueError(
+                        f"Devam isteği reddedildi (HTTP {exc.status}); yanıt eksik."
+                    ) from None
                 last_error = str(exc)
                 retryable = exc.status in {429, 503}
                 if retryable and exc.retry_after is not None:

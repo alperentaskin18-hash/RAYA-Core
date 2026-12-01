@@ -61,6 +61,29 @@ class Mega03(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "kota"):
                 engine.execute(self.p, "exhausted", content, self.p.settings())
+
+        def no_continuation(p, token, route, turn, reply):
+            if "continuation" not in turn:
+                return exchange(p, token, route, turn, reply)
+            if token == "rate-limited":
+                raise engine.Rejected(429, "60")
+            return {"text": "", "finish_reason": "stop"}
+
+        for token in ("rate-limited", "empty"):
+            with (
+                patch.object(cloud, "reserve"),
+                patch.object(
+                    engine, "exchange", side_effect=no_continuation
+                ) as transport,
+                self.assertRaises(ValueError),
+            ):
+                engine.execute(
+                    self.p,
+                    token,
+                    dict(content, routes=[reviewed, dict(reviewed, port=444)]),
+                    self.p.settings(),
+                )
+            self.assertEqual(transport.call_count, 2)
         reply = wire.Reply(lambda _: None)
         reply.finish = "length"
         with self.assertRaises(wire.IncompleteReply):
@@ -340,5 +363,7 @@ class Mega03(unittest.TestCase):
                 any(getattr(child, "image", None) for child in card.winfo_children())
             )
             self.assertEqual(app.selected, "Ana Sayfa")
+            app.operator.show({"error": "quota"})
+            self.assertNotIn("artifact", app.operator.window.children)
         finally:
             app.close()
