@@ -92,6 +92,12 @@ class Operator:
         self.stopping = threading.Event()
         self.muted = threading.Event()
         self.active = None
+        from collections import deque
+
+        self.presented = deque(maxlen=128)
+        self.receipt_cursor = self.p.db.execute(
+            "SELECT coalesce(max(rowid),0) FROM objects WHERE kind='requests'"
+        ).fetchone()[0]
         self.capture_indicator = None
         self.hidden_preview = None
         self.owned = set()
@@ -128,7 +134,7 @@ class Operator:
             ttk.Button(header, text="Gizle", command=self.window.place_forget).pack(
                 side="right"
             )
-            self.box = tk.Text(self.window, wrap="word", width=80, height=22)
+            self.box = tk.Text(self.window, wrap="word", width=80, height=5)
             self.box.pack(fill="both", expand=True)
 
             def details():
@@ -315,7 +321,10 @@ class Operator:
                 return self.a.toast("Önce çalışan işlemi tamamlayın.")
             if allow and repeat.get() and repeatable(req):
                 with self.p.transaction():
-                    self.p.put("chat_grants", chat_scope(req), epoch(self.p))
+                    from ..evolution import trim
+
+                    trim(self.p, "chat_grants", 63)
+                    self.p.put("chat_grants", chat_scope(self.p, req), epoch(self.p))
             dlg.destroy()
             self.active = ident
             if (
@@ -422,6 +431,35 @@ class Operator:
         self.thread.start()
         self.schedule()
 
+    def completed_elsewhere(self):
+        from ..presentation import preview
+
+        rows = self.p.db.execute(
+            "SELECT rowid,name,value FROM objects WHERE kind='requests' AND rowid>? ORDER BY rowid LIMIT 16",
+            (self.receipt_cursor,),
+        ).fetchall()
+        for rowid, ident, value in rows:
+            self.receipt_cursor = rowid
+            if ident == self.active or ident in self.owned or ident in self.presented:
+                continue
+            req = json.loads(value)
+            if req["state"] not in {"completed", "failed", "denied", "cancelled"}:
+                continue
+            self.show(
+                services.visible(
+                    self.p,
+                    {
+                        k: req[k]
+                        for k in ("state", "destination", "result", "error")
+                        if k in req
+                    },
+                )
+            )
+            try:
+                preview(self.a, req)
+            except (ValueError, OSError) as exc:
+                self.error(exc)
+
     def schedule(self):
         self.timer = self.a.root.after(30, self.poll)
 
@@ -442,6 +480,7 @@ class Operator:
                     self.inspect(receipt, parent_session=parent)
             elif kind == "local-result":
                 receipt, outcome = value
+                self.presented.append(receipt)
                 self.show(outcome)
                 self.owned.discard(receipt)
                 from ..presentation import preview
@@ -505,6 +544,8 @@ class Operator:
             elif kind == "error":
                 self.error(value)
             else:
+                if self.active:
+                    self.presented.append(self.active)
                 self.track(value)
                 value = services.visible(self.p, value)
                 if self.done:
@@ -665,7 +706,8 @@ class Operator:
         if (
             self.proc
             and self.proc.poll() is None
-            and self.control_command in {"cloud-discover", "cloud-quota", "cloud-login"}
+            and self.control_command
+            in {"cloud-discover", "cloud-quota", "cloud-login", "cloud-google-login"}
         ):
             self.proc.terminate()
         if self.active:

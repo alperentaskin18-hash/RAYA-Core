@@ -974,6 +974,8 @@ class LiveApp:
     def voice_changed(self, state):
         if self.closed:
             return
+        if state == self.voice_state:
+            return
         self.voice_state = state
         self.draw_ring()
         if self.selected == "Ana Sayfa":
@@ -983,6 +985,7 @@ class LiveApp:
         if self.closed:
             return
         self.refresh_data()
+        self.operator.completed_elsewhere()
         if not self.scheduler.messages.empty():
             message = services.visible(
                 self.profile, self.scheduler.messages.get_nowait()
@@ -1109,6 +1112,9 @@ class LiveApp:
                 embedded=True,
                 on_meter=self.draw_ring,
                 on_result=lambda result: (
+                    self.operator.presented.append(
+                        result.get("id", result.get("request_id"))
+                    ),
                     self.operator.show(services.visible(self.profile, result)),
                     self.present_receipt(result),
                 ),

@@ -223,9 +223,13 @@ def open_voice(
             if cfg["hands_free"]
             else "yalnızca bas-konuş sırasında kayıt"
         )
+        if embedded and prefs["global_ptt"]:
+            mode = prefs["key"] + (
+                " ile aç/kapat" if prefs["toggle"] else " basılıyken kayıt"
+            )
         if not dialogs.askyesno(
             "Mikrofon izni",
-            f"Beş dakika boyunca {mode} için {cfg['microphone']} girişine izin veriyor musunuz? Konuşma yerelde tanınır. Yanıtlar {cfg['speaker']} çıkışından çalınır. Her istek göndermeden önce incelenir.",
+            f"Beş dakika boyunca {mode} için {cfg['microphone']} girişine izin veriyor musunuz? Konuşma yerelde tanınır. Yanıtlar {cfg['speaker']} çıkışından çalınır. İstekler seçili yetki moduna tabidir.",
             parent=panel,
         ):
             return
@@ -312,7 +316,13 @@ def open_voice(
             "ai-generate",
             "studio",
         }:
-            detail.set(result.get("error", result["state"]))
+            from .presentation import explain, describe
+
+            detail.set(
+                explain(result["error"])
+                if result.get("error")
+                else describe(result["state"])
+            )
         else:
             output = result["result"]
             answer = output.get("text", "") if isinstance(output, dict) else ""
@@ -452,7 +462,12 @@ def open_voice(
                 elif kind == "played":
                     busy = ""
                 elif kind == "error":
-                    detail.set(value)
+                    from .presentation import explain
+                    from .reactor.services import visible
+
+                    detail.set(explain(str(visible(profile, value))))
+                    if on_state:
+                        on_state("Error")
                     busy = ""
                     if tag is closed:
                         listening = False

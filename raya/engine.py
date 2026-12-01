@@ -340,17 +340,29 @@ def prepare(profile, args):
     if cloud.strict(profile):
         content["zero_cost"] = True
     if "reasoning_effort" in args:
-        require(args["reasoning_effort"] in ("low","medium","high") and cloud.strict(profile),"Geçersiz düşünme bütçesi")
-        content["reasoning_effort"]=args["reasoning_effort"]
-    if cloud.strict(profile) and not tools and spec is None and not previous and "image" not in args:
-        content["gemini_continuations"]=1
+        require(
+            args["reasoning_effort"] in ("low", "medium", "high")
+            and cloud.strict(profile),
+            "Geçersiz düşünme bütçesi",
+        )
+        content["reasoning_effort"] = args["reasoning_effort"]
+    if (
+        cloud.strict(profile)
+        and not tools
+        and spec is None
+        and not previous
+        and "image" not in args
+    ):
+        content["gemini_continuations"] = 1
     task_kind = args.get("task_kind", "general")
     require(
         task_kind in {"general", "feature", "repair", "optimize", "reasoning", "tools"},
         "unknown task kind",
     )
     states = status(profile)["routes"]
-    named = args.get("route", cfg["preferred"])
+    from .interaction import text_route
+
+    named = args.get("route", text_route(profile, cfg))
     fallbacks = args.get("fallback", [])
     require(isinstance(named, str), "invalid primary route")
     require(
@@ -365,8 +377,14 @@ def prepare(profile, args):
         route = cfg["routes"].get(name)
         if (
             not route
-            or name == profile.get("hud_routes","voice","gemini-live")
-            or (route["provider"]=="gemini" and ("native-audio" in route["model"].lower() or "live" in route["model"].lower().split("-")))
+            or name == profile.get("hud_routes", "voice", "gemini-live")
+            or (
+                route["provider"] == "gemini"
+                and (
+                    "native-audio" in route["model"].lower()
+                    or "live" in route["model"].lower().split("-")
+                )
+            )
             or states[name]["state"] != "configured"
             or not required <= set(route.get("features", []))
         ):
@@ -392,8 +410,10 @@ def prepare(profile, args):
                 ),
                 {},
             )
-            if content.get("reasoning_effort") and (route["provider"]!="gemini" or
-                    "reasoning_effort" not in model.get("parameters",[])):
+            if content.get("reasoning_effort") and (
+                route["provider"] != "gemini"
+                or "reasoning_effort" not in model.get("parameters", [])
+            ):
                 return None
             if reservation > model.get(
                 "context_length", model.get("max_model_len", 2**31)
@@ -709,6 +729,9 @@ def execute(profile, token, content, approved_settings, emit=None):
             continue
         route_key = digest(approved_settings["ai"]["routes"][route["alias"]])
         continuation = ""
+        send = stream_filter(
+            emit if content["stream"] else None, tuple(vault.values(profile))
+        )
         turn = content
         reservation = route["reservation"]
         for retry in range(content["retries"] + 2):
@@ -738,7 +761,9 @@ def execute(profile, token, content, approved_settings, emit=None):
                     )
                 except ValueError as exc:
                     if continuation:
-                        raise ValueError("Kesilmiş yanıt için kullanılabilir kota yok.") from None
+                        raise ValueError(
+                            "Kesilmiş yanıt için kullanılabilir kota yok."
+                        ) from None
                     last_error = str(exc)
                     break
             remaining -= reservation
@@ -769,16 +794,21 @@ def execute(profile, token, content, approved_settings, emit=None):
                     ),
                 )
             profile.put("ai_attempts", attempt_id, record)
-            send = stream_filter(
-                emit if content["stream"] else None, tuple(vault.values(profile))
-            )
+
             reply = wire.Reply(send)
             retryable = False
             delay = 0.25 * (retry + 1)
             try:
                 output = exchange(profile, token, route, turn, reply)
                 if continuation:
-                    output["text"]=continuation+output["text"]
+                    output["text"] = continuation + output["text"]
+                    require(
+                        not any(
+                            vault.contains(output["text"], secret)
+                            for secret in vault.values(profile)
+                        ),
+                        "Sensitive response",
+                    )
                 send("", final=True)
                 record["state"] = "completed"
                 return dict(
@@ -789,17 +819,44 @@ def execute(profile, token, content, approved_settings, emit=None):
                     attempts=attempts,
                 )
             except wire.IncompleteReply:
-                record["state"]="incomplete"
-                require(not continuation and provider=="gemini" and content.get("gemini_continuations")==1 and reply.text
-                        and not any(vault.contains(reply.text,s) for s in vault.values(profile)),
-                        "Yanıt kesildi. Çıktı bütçesini kontrol edin.")
-                continuation=reply.text
-                turn=dict(content,continuation=continuation)
-                reservation=len(encode(wire.payload(route,turn)).encode())+turn["max_output_tokens"]+32
-                current=approved_settings["ai"]["routes"][route["alias"]]
-                model=next((m for m in profile.get("cloud_catalog",route["alias"],{}).get("models",[]) if m["id"]==route["model"]),{})
-                require(reservation<=min(remaining,current.get("context_tokens",32768),model.get("context_length",2**31)),
-                        "Yanıt kesildi; devam için onaylı bütçe yetersiz.")
+                record["state"] = "incomplete"
+                require(
+                    not continuation
+                    and provider == "gemini"
+                    and content.get("gemini_continuations") == 1
+                    and reply.text
+                    and not any(
+                        vault.contains(reply.text, s) for s in vault.values(profile)
+                    ),
+                    "Yanıt kesildi. Çıktı bütçesini kontrol edin.",
+                )
+                continuation = reply.text
+                turn = dict(content, continuation=continuation)
+                reservation = (
+                    len(encode(wire.payload(route, turn)).encode())
+                    + turn["max_output_tokens"]
+                    + 32
+                )
+                current = approved_settings["ai"]["routes"][route["alias"]]
+                model = next(
+                    (
+                        m
+                        for m in profile.get("cloud_catalog", route["alias"], {}).get(
+                            "models", []
+                        )
+                        if m["id"] == route["model"]
+                    ),
+                    {},
+                )
+                require(
+                    reservation
+                    <= min(
+                        remaining,
+                        current.get("context_tokens", 32768),
+                        model.get("context_length", 2**31),
+                    ),
+                    "Yanıt kesildi; devam için onaylı bütçe yetersiz.",
+                )
                 continue
             except Cancelled:
                 record["state"] = "cancelled"

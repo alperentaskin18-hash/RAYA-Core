@@ -34,6 +34,16 @@ class Binding:
 
         require(sys.platform == "win32", "Global kısayol Windows gerektirir.")
         self.api = ctypes.windll.user32
+        import time
+
+        self.next_desktop_check = time.monotonic()
+        self.api.OpenInputDesktop.argtypes = [
+            wintypes.DWORD,
+            wintypes.BOOL,
+            wintypes.DWORD,
+        ]
+        self.api.OpenInputDesktop.restype = wintypes.HANDLE
+        self.api.CloseDesktop.argtypes = [wintypes.HANDLE]
         self.msg = wintypes.MSG()
         self.mods, self.vk = chord(key)
         self.ident = 0x5241
@@ -50,6 +60,13 @@ class Binding:
 
         if self.closed:
             return False
+        import time
+
+        if time.monotonic() >= self.next_desktop_check:
+            desktop = self.api.OpenInputDesktop(0, False, 0x0100)
+            require(desktop, "Windows giriş masaüstü kilitlendi; ses oturumu durdu.")
+            self.api.CloseDesktop(desktop)
+            self.next_desktop_check = time.monotonic() + 0.25
         if (
             self.api.PeekMessageW(ctypes.byref(self.msg), -1, 0x0312, 0x0312, 1)
             and self.msg.wParam == self.ident

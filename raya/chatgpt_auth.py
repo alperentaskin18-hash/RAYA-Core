@@ -155,18 +155,7 @@ def accept(p, alias, cfg, data, prior_scopes=None):
     return record
 
 
-def login(p, alias):
-    identifier(alias, "account alias")
-    cfg = p.get("oauth", "registration")
-    require(
-        cfg and cfg.get("paid_product") is False,
-        "independent non-paid-product ChatGPT registration required",
-    )
-    require(
-        not p.get("oauth_accounts", alias),
-        "log out this account alias before replacing it",
-    )
-    meta = metadata()
+def browser_code(endpoint, client, port, options):
     verifier = secrets.token_urlsafe(48)
     challenge = (
         base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
@@ -174,7 +163,6 @@ def login(p, alias):
         .rstrip("=")
     )
     state = secrets.token_urlsafe(32)
-    redirect = f"http://127.0.0.1:{cfg['port']}/callback"
     received = []
 
     class Callback(BaseHTTPRequestHandler):
@@ -185,7 +173,7 @@ def login(p, alias):
             u = urlsplit(self.path)
             q = parse_qs(u.query)
             ok = (
-                self.headers.get("Host") == f"127.0.0.1:{cfg['port']}"
+                self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
                 and u.path == "/callback"
                 and q.get("state") == [state]
                 and len(q.get("code", [])) == 1
@@ -203,18 +191,18 @@ def login(p, alias):
             self.request.settimeout(2)
             super().setup()
 
-    with HTTPServer(("127.0.0.1", cfg["port"]), Callback) as srv:
+    with HTTPServer(("127.0.0.1", port), Callback) as srv:
+        redirect = f"http://127.0.0.1:{srv.server_port}/callback"
         srv.timeout = 0.5
         url = (
-            meta["authorization_endpoint"]
+            endpoint
             + "?"
             + urlencode(
                 dict(
                     response_type="code",
-                    client_id=cfg["client_id"],
+                    client_id=client,
                     redirect_uri=redirect,
-                    resource=cfg["responses_url"],
-                    scope=" ".join(cfg["scopes"]),
+                    **options,
                     state=state,
                     code_challenge=challenge,
                     code_challenge_method="S256",
@@ -226,11 +214,32 @@ def login(p, alias):
         while not received and time.monotonic() < deadline:
             srv.handle_request()
     require(received, "sign-in timed out")
+    return received[0], redirect, verifier
+
+
+def login(p, alias):
+    identifier(alias, "account alias")
+    cfg = p.get("oauth", "registration")
+    require(
+        cfg and cfg.get("paid_product") is False,
+        "independent non-paid-product ChatGPT registration required",
+    )
+    require(
+        not p.get("oauth_accounts", alias),
+        "log out this account alias before replacing it",
+    )
+    meta = metadata()
+    code, redirect, verifier = browser_code(
+        meta["authorization_endpoint"],
+        cfg["client_id"],
+        cfg["port"],
+        dict(resource=cfg["responses_url"], scope=" ".join(cfg["scopes"])),
+    )
     data = oauth_request(
         meta["token_endpoint"],
         dict(
             grant_type="authorization_code",
-            code=received[0],
+            code=code,
             client_id=cfg["client_id"],
             resource=cfg["responses_url"],
             redirect_uri=redirect,

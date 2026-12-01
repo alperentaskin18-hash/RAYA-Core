@@ -168,7 +168,12 @@ class Scheduler:
         )
         self.thread.start()
         from .cloud import catalog_worker
-        self.catalog_thread=threading.Thread(target=catalog_worker,args=(directory,self.stop),name="raya-model-catalog")
+
+        self.catalog_thread = threading.Thread(
+            target=catalog_worker,
+            args=(directory, self.stop),
+            name="raya-model-catalog",
+        )
         self.catalog_thread.start()
 
     def run(self, directory):

@@ -17,9 +17,20 @@ SAFE = {
 }
 
 
+def text_route(p, cfg):
+    preferred = cfg["preferred"]
+    if (
+        preferred == "auto"
+        and "freegemini" in cfg["routes"]
+        and "text" not in p.get("interaction", "settings", {})
+    ):
+        return "freegemini"
+    return preferred
+
+
 def settings(p):
     cfg = engine.config(p)
-    preferred = cfg["preferred"]
+    preferred = text_route(p, cfg)
     return {
         **dict(
             mode="MANUEL",
@@ -32,6 +43,7 @@ def settings(p):
             global_ptt=False,
         ),
         **p.get("interaction", "settings", {}),
+        "text": preferred,
     }
 
 
@@ -101,8 +113,8 @@ def automatic(p, req):
     if req["operation"] == "ai-generate":
         return bool(
             cloud.strict(p)
-            and req["content"].get("zero_cost")
-            and p.get("chat_grants", chat_scope(req)) == studio.epoch(p)
+            and repeatable(req)
+            and p.get("chat_grants", chat_scope(p, req)) == studio.epoch(p)
         )
     if req["operation"] != "studio":
         return False
@@ -119,11 +131,18 @@ def automatic(p, req):
     return op in SAFE and req["content"].get("destination", "exports") == "exports"
 
 
-def chat_scope(req):
+def chat_scope(p, req):
+    from .cloud import credential_stamp
     from .core import digest
 
     return digest(
-        [req["operation"], req["destination"], req["content"], req["baseline"]]
+        [
+            req["operation"],
+            req["destination"],
+            req["content"],
+            req["baseline"],
+            [credential_stamp(p, route) for route in req["content"]["routes"]],
+        ]
     )
 
 

@@ -166,49 +166,161 @@ def get_json(p, route, path):
         conn.close()
 
 
+def google_read_request(host, method, path, headers, body=None):
+    conn = http.client.HTTPSConnection(host, timeout=6)
+    try:
+        conn.request(method, path, body=body, headers=headers)
+        with conn.getresponse() as res:
+            require(
+                res.status == 200,
+                "Google OAuth oturumu yenilenemedi; hesabı tekrar yetkilendirin.",
+            )
+            raw = res.read(16385)
+            require(len(raw) <= 16384, "Geçersiz OAuth yanıtı")
+            return json.loads(raw)
+    finally:
+        conn.close()
+
+
+def google_identity(data):
+    token = data.get("access_token")
+    require(
+        isinstance(token, str)
+        and token.isascii()
+        and token.isprintable()
+        and data.get("token_type", "").lower() == "bearer",
+        "Geçersiz Google erişim belirteci",
+    )
+    scopes = set(data.get("scope", "").split())
+    readonly = {
+        "https://www.googleapis.com/auth/cloud-platform.read-only",
+        "https://www.googleapis.com/auth/cloud-billing.readonly",
+    }
+    require(
+        scopes & readonly
+        and scopes
+        <= readonly
+        | {
+            "openid",
+            "email",
+            "profile",
+            "https://www.googleapis.com/auth/userinfo.email",
+            "https://www.googleapis.com/auth/userinfo.profile",
+        },
+        "Google OAuth salt okunur kapsam gerekli",
+    )
+    who = google_read_request(
+        "openidconnect.googleapis.com",
+        "GET",
+        "/v1/userinfo",
+        {"Authorization": "Bearer " + token},
+    )
+    sub = who.get("sub")
+    require(
+        isinstance(sub, str) and 0 < len(sub) <= 255,
+        "Google hesap kimliği doğrulanamadı.",
+    )
+    return token, sub
+
+
 def refresh_google_access(p):
     """Exchange only owner-enrolled OAuth credentials at Google's fixed origin."""
-    refresh=vault.read_secret(p,"google-oauth-refresh")
-    client=vault.read_secret(p,"google-oauth-client")
-    subject=vault.read_secret(p,"google-oauth-sub")
-    require(refresh and client and subject,"Google salt okunur OAuth hesabını tanımlayın.")
-    form={"grant_type":"refresh_token","client_id":client,"refresh_token":refresh}
-    secret=vault.read_secret(p,"google-oauth-secret")
+    refresh = vault.read_secret(p, "google-oauth-refresh")
+    client = vault.read_secret(p, "google-oauth-client")
+    subject = vault.read_secret(p, "google-oauth-sub")
+    require(
+        refresh and client and subject, "Google salt okunur OAuth hesabını tanımlayın."
+    )
+    form = {
+        "grant_type": "refresh_token",
+        "client_id": client,
+        "refresh_token": refresh,
+    }
+    secret = vault.read_secret(p, "google-oauth-secret")
     if secret:
-        form["client_secret"]=secret
+        form["client_secret"] = secret
 
-    def request(host,method,path,headers,body=None):
-        conn=http.client.HTTPSConnection(host,timeout=6)
-        try:
-            conn.request(method,path,body=body,headers=headers)
-            with conn.getresponse() as res:
-                require(res.status==200,"Google OAuth oturumu yenilenemedi; hesabı tekrar yetkilendirin.")
-                raw=res.read(16385)
-                require(len(raw)<=16384,"Geçersiz OAuth yanıtı")
-                return json.loads(raw)
-        finally:
-            conn.close()
-
-    data=request("oauth2.googleapis.com","POST","/token",{"Content-Type":"application/x-www-form-urlencoded"},urlencode(form))
-    token=data.get("access_token")
-    require(isinstance(token,str) and token.isascii() and token.isprintable() and data.get("token_type","").lower()=="bearer","Geçersiz Google erişim belirteci")
-    scopes=set(data.get("scope","").split())
-    readonly={"https://www.googleapis.com/auth/cloud-platform.read-only","https://www.googleapis.com/auth/cloud-billing.readonly"}
-    require(scopes & readonly and scopes <= readonly | {"openid","email","profile","https://www.googleapis.com/auth/userinfo.email","https://www.googleapis.com/auth/userinfo.profile"},"Google OAuth salt okunur kapsam gerekli")
-    who=request("openidconnect.googleapis.com","GET","/v1/userinfo",{"Authorization":"Bearer "+token})
-    require(who.get("sub")==subject,"Google hesabı kayıtlı kimlikle eşleşmiyor.")
-    vault.store(p,"google-billing-read",token)
+    data = google_read_request(
+        "oauth2.googleapis.com",
+        "POST",
+        "/token",
+        {"Content-Type": "application/x-www-form-urlencoded"},
+        urlencode(form),
+    )
+    token, account = google_identity(data)
+    require(account == subject, "Google hesabı kayıtlı kimlikle eşleşmiyor.")
+    vault.store(p, "google-billing-read", token)
     return token
+
+
+def google_login(p):
+    from .chatgpt_auth import browser_code
+    from .engine import config
+
+    require(
+        not config(p)["offline"],
+        "Google oturumu için profilin çevrimiçi olması gerekir.",
+    )
+    client = vault.read_secret(p, "google-oauth-client")
+    require(
+        client and client.endswith(".apps.googleusercontent.com"),
+        "Kendi Google masaüstü OAuth istemci kimliğinizi kasaya kaydedin.",
+    )
+    code, redirect, verifier = browser_code(
+        "https://accounts.google.com/o/oauth2/v2/auth",
+        client,
+        0,
+        dict(
+            scope="openid https://www.googleapis.com/auth/cloud-platform.read-only",
+            access_type="offline",
+            prompt="consent select_account",
+        ),
+    )
+    form = dict(
+        client_id=client,
+        code=code,
+        redirect_uri=redirect,
+        code_verifier=verifier,
+        grant_type="authorization_code",
+    )
+    secret = vault.read_secret(p, "google-oauth-secret")
+    if secret:
+        form["client_secret"] = secret
+    data = google_read_request(
+        "oauth2.googleapis.com",
+        "POST",
+        "/token",
+        {"Content-Type": "application/x-www-form-urlencoded"},
+        urlencode(form),
+    )
+    token, subject = google_identity(data)
+    refresh = data.get("refresh_token")
+    require(
+        isinstance(refresh, str)
+        and refresh
+        and client == vault.read_secret(p, "google-oauth-client"),
+        "Çevrimdışı yenileme yetkisini yeniden verin.",
+    )
+    with p.transaction():
+        expected = vault.read_secret(p, "google-oauth-sub")
+        require(
+            not expected or expected == subject,
+            "Google hesabı kayıtlı kimlikle eşleşmiyor.",
+        )
+        vault.store(p, "google-oauth-sub", subject)
+        vault.store(p, "google-oauth-refresh", refresh)
+        vault.store(p, "google-billing-read", token)
+    return {"state": "Google salt okunur hesap yetkisi kaydedildi."}
 
 
 def google_unbilled(p, route):
     """Read provider-controlled key ownership and current project billing status."""
     admin = vault.read_secret(p, "google-billing-read")
     if not admin:
-        if not vault.read_secret(p,"google-oauth-refresh"):
+        if not vault.read_secret(p, "google-oauth-refresh"):
             return None
-        admin=refresh_google_access(p)
-    refreshed=False
+        admin = refresh_google_access(p)
+    refreshed = False
     key = vault.read_secret(p, key_name(route))
     require(
         key and admin.isascii() and admin.isprintable(),
@@ -221,10 +333,14 @@ def google_unbilled(p, route):
         try:
             conn.request("GET", path, headers={"Authorization": "Bearer " + admin})
             with conn.getresponse() as res:
-                if res.status==401 and not refreshed and vault.read_secret(p,"google-oauth-refresh"):
-                    refreshed=True
-                    admin=refresh_google_access(p)
-                    return read(host,path)
+                if (
+                    res.status == 401
+                    and not refreshed
+                    and vault.read_secret(p, "google-oauth-refresh")
+                ):
+                    refreshed = True
+                    admin = refresh_google_access(p)
+                    return read(host, path)
                 require(
                     res.status == 200, "Google account billing evidence unavailable"
                 )
@@ -255,46 +371,56 @@ def google_unbilled(p, route):
 def discover(p, alias, *, automatic=False):
     from . import engine
     from uuid import uuid4
-    route=engine.config(p)["routes"].get(alias)
+
+    route = engine.config(p)["routes"].get(alias)
     if not route:
-        return {"state":"failed","models":[],"reason":"Önce rotayı yapılandırın."}
-    lease=uuid4().hex
-    now=time.time()
-    with (contextlib.nullcontext() if p.db.in_transaction else p.transaction()):
-        cfg=engine.config(p)
-        last=p.get("cloud_catalog",alias,{})
-        enrollment=p.get("catalog_refresh",alias,{})
-        bound=binding(route)
-        if automatic and (cfg["offline"] or enrollment.get("route",last.get("route"))!=bound or now-last.get("time",0)<FRESH):
+        return {"state": "failed", "models": [], "reason": "Önce rotayı yapılandırın."}
+    lease = uuid4().hex
+    now = time.time()
+    with contextlib.nullcontext() if p.db.in_transaction else p.transaction():
+        cfg = engine.config(p)
+        last = p.get("cloud_catalog", alias, {})
+        enrollment = p.get("catalog_refresh", alias, {})
+        bound = binding(route)
+        if automatic and (
+            cfg["offline"]
+            or enrollment.get("route", last.get("route")) != bound
+            or now - last.get("time", 0) < FRESH
+        ):
             return last
-        if enrollment.get("until",0)>now:
-            return {"state":"refreshing","models":[],"reason":"Katalog yenilemesi sürüyor."}
-        p.put("catalog_refresh",alias,dict(route=bound,lease=lease,until=now+120))
+        if enrollment.get("until", 0) > now:
+            return {
+                "state": "refreshing",
+                "models": [],
+                "reason": "Katalog yenilemesi sürüyor.",
+            }
+        p.put("catalog_refresh", alias, dict(route=bound, lease=lease, until=now + 120))
     try:
-        return _discover_result(p,alias)
+        return _discover_result(p, alias)
     finally:
-        with (contextlib.nullcontext() if p.db.in_transaction else p.transaction()):
-            if p.get("catalog_refresh",alias,{}).get("lease")==lease:
-                p.put("catalog_refresh",alias,dict(route=bound))
+        with contextlib.nullcontext() if p.db.in_transaction else p.transaction():
+            if p.get("catalog_refresh", alias, {}).get("lease") == lease:
+                p.put("catalog_refresh", alias, dict(route=bound))
 
 
-def catalog_worker(directory,stop):
+def catalog_worker(directory, stop):
     from .core import Profile
     from .engine import config
     import sqlite3
-    p=Profile(directory)
+
+    p = Profile(directory)
     try:
         while not stop.wait(2):
             try:
-                cfg=config(p)
+                cfg = config(p)
                 if cfg["offline"]:
                     continue
-                for alias,route in cfg["routes"].items():
+                for alias, route in cfg["routes"].items():
                     if stop.is_set():
                         return
-                    old=p.get("cloud_catalog",alias)
-                    if old and time.time()-old.get("time",0)>=FRESH:
-                        discover(p,alias,automatic=True)
+                    old = p.get("cloud_catalog", alias)
+                    if old and time.time() - old.get("time", 0) >= FRESH:
+                        discover(p, alias, automatic=True)
             except (sqlite3.OperationalError, ValueError, OSError):
                 continue
     finally:
@@ -358,6 +484,7 @@ def _discover(p, alias):
     now = int(time.time())
     # Invalidate earlier eligibility even when this refresh fails.
     p.put("cloud_catalog", alias, {"time": now, "state": "failed", "models": []})
+    initial_credential = credential_stamp(p, route)
     response, metadata = get_json(p, route, path)
     if not isinstance(response, dict):
         raise DiscoveryError("Expected a JSON object containing the model catalog.")
@@ -421,8 +548,8 @@ def _discover(p, alias):
         for key in ("context_length", "max_model_len", "max_tokens"):
             if type(item.get(key)) is int:
                 model[key] = item[key]
-        if provider=="gemini" and type(item.get("outputTokenLimit")) is int:
-            model["max_output_tokens"]=item["outputTokenLimit"]
+        if provider == "gemini" and type(item.get("outputTokenLimit")) is int:
+            model["max_output_tokens"] = item["outputTokenLimit"]
         top = item.get("top_provider", {})
         if isinstance(top, dict) and type(top.get("max_completion_tokens")) is int:
             model["max_output_tokens"] = top["max_completion_tokens"]
@@ -436,7 +563,8 @@ def _discover(p, alias):
                     "tools",
                     "response_format",
                     "structured_outputs",
-                    "reasoning", "reasoning_effort",
+                    "reasoning",
+                    "reasoning_effort",
                     "max_tokens",
                 )
             ]
@@ -448,7 +576,7 @@ def _discover(p, alias):
         "version": (metadata or {}).get("version"),
         "models": models,
         "route": binding(route),
-        "key_binding": credential_stamp(p, route),
+        "key_binding": initial_credential,
     }
     if provider == "omniroute":
         if not models and (items or response.get("object") != "list"):
@@ -472,6 +600,28 @@ def _discover(p, alias):
         record["configured_model_missing"] = True
     if provider == "gemini":
         record["billing"] = google_unbilled(p, route)
+        configured = next((m for m in models if m["id"] == route["model"]), None)
+        if (
+            configured
+            and (record["billing"] or {}).get("unbilled")
+            and vault.read_secret(p, "google-billing-read")
+        ):
+            from .live_session import model_metadata
+
+            native = model_metadata(p, route)
+            configured["text_generation"] = "generateContent" in native.get(
+                "supportedGenerationMethods", []
+            )
+            for field, local in (
+                ("outputTokenLimit", "max_output_tokens"),
+                ("inputTokenLimit", "context_length"),
+            ):
+                value = native.get(field)
+                require(
+                    type(value) is int and value > 0,
+                    "Gemini model token sınırı doğrulanamadı.",
+                )
+                configured[local] = value
     if provider == "openrouter":
         payload, _ = get_json(p, route, "/api/v1/key")
         data = payload.get("data") or {}
@@ -482,11 +632,17 @@ def _discover(p, alias):
             for k in ("is_free_tier", "limit", "limit_remaining", "usage")
             if k in data and (type(data[k]) is bool or number(data[k]) is not None)
         }
+    require(
+        engine.config(p)["routes"].get(alias) == route
+        and credential_stamp(p, route) == initial_credential,
+        "Provider configuration changed during discovery",
+    )
     p.put("cloud_catalog", alias, record)
     p.put(
         "ai_health",
         digest(route),
         {
+            **p.get("ai_health", digest(route), {}),
             "state": "ready",
             "time": now,
             "model_listed": any(m["id"] == route["model"] for m in models),
@@ -541,7 +697,9 @@ def eligible(p, alias, route, content):
         return False
     record = p.get("cloud_catalog", alias, {})
     model = next((m for m in record.get("models", []) if m["id"] == route["model"]), {})
-    return content["max_output_tokens"] <= model.get("max_output_tokens", 2**31)
+    return model.get("text_generation", True) and content[
+        "max_output_tokens"
+    ] <= model.get("max_output_tokens", 2**31)
 
 
 def limit(p, args):

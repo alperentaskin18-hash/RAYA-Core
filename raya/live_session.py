@@ -1,6 +1,7 @@
 """An explicitly reviewed, time-limited Gemini Live session on fixed Google origins."""
 
 import asyncio
+import contextlib
 import http.client
 import json
 import queue
@@ -123,7 +124,7 @@ def validate_args(op, a):
         )
 
 
-def native_model(p, route):
+def model_metadata(p, route):
     """Read methods on the exact native model, including Live-only aliases."""
     from urllib.parse import quote
 
@@ -147,13 +148,21 @@ def native_model(p, route):
             require(len(raw) <= 65536, "Model metadata too large")
             data = json.loads(raw)
             require(
-                data.get("name") == "models/" + model
-                and METHOD in data.get("supportedGenerationMethods", []),
-                "Bu model Live ses çağrısını desteklemiyor",
+                data.get("name") == "models/" + model,
+                "Gemini model kimliği eşleşmiyor.",
             )
-            return model
+            return data
     finally:
         conn.close()
+
+
+def native_model(p, route):
+    data = model_metadata(p, route)
+    require(
+        METHOD in data.get("supportedGenerationMethods", []),
+        "Bu model Live ses çağrısını desteklemiyor",
+    )
+    return data["name"].removeprefix("models/")
 
 
 def local_tool(p, receipts, name, args):
@@ -457,7 +466,9 @@ def perform(p, op, a, check, emit):
                         )
                         level_event("Listening")
 
-                    if not key_control:
+                    if not key_control and not (
+                        getattr(emit, "muted", None) and emit.muted.is_set()
+                    ):
                         open_mic()
                         capturing = True
                     if emit:

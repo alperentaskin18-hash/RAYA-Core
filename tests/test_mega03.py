@@ -157,3 +157,188 @@ class Mega03(unittest.TestCase):
             self.assertGreater(app.canvas.coords("mic_ring")[2], small[2])
         finally:
             app.close()
+
+    def test_google_refresh_binds_subject_and_scope_without_billing_writes(self):
+        from raya import vault
+        from unittest.mock import MagicMock
+        import json
+
+        p = self.p
+        for k, v in {
+            "ai-gemini": "fixture-model-key",
+            "google-billing-read": "fixture-old-token",
+            "google-oauth-refresh": "fixture-refresh",
+            "google-oauth-client": "fixture-client",
+            "google-oauth-sub": "fixture-sub",
+        }.items():
+            vault.store(p, k, v)
+        grant = dict(
+            access_token="fixture-new-token",
+            token_type="Bearer",
+            scope="openid https://www.googleapis.com/auth/cloud-platform.read-only",
+        )
+        cases = [
+            (401, {}),
+            (200, grant),
+            (200, {"sub": "fixture-sub"}),
+            (200, {"parent": "projects/123/locations/global"}),
+            (200, {"billingEnabled": False}),
+        ]
+        seen = []
+
+        def connection(host, timeout):
+            status, data = cases.pop(0)
+            conn = MagicMock()
+            conn.request.side_effect = lambda method, path, **kwargs: seen.append(
+                (host, method)
+            )
+            res = conn.getresponse.return_value.__enter__.return_value
+            res.status = status
+            res.read.return_value = json.dumps(data).encode()
+            return conn
+
+        with patch.object(cloud.http.client, "HTTPSConnection", side_effect=connection):
+            result = cloud.google_unbilled(p, dict(provider="gemini", project="123"))
+        self.assertTrue(result["unbilled"])
+        self.assertEqual(
+            seen,
+            [
+                ("apikeys.googleapis.com", "GET"),
+                ("oauth2.googleapis.com", "POST"),
+                ("openidconnect.googleapis.com", "GET"),
+                ("apikeys.googleapis.com", "GET"),
+                ("cloudbilling.googleapis.com", "GET"),
+            ],
+        )
+        self.assertEqual(
+            vault.read_secret(p, "google-billing-read"), "fixture-new-token"
+        )
+        for scope, sub in [
+            (grant["scope"], "different"),
+            ("https://www.googleapis.com/auth/cloud-platform", "fixture-sub"),
+        ]:
+            with (
+                patch.object(
+                    cloud,
+                    "google_read_request",
+                    side_effect=[
+                        dict(
+                            grant, scope=scope, access_token="incorrect-account-token"
+                        ),
+                        dict(sub=sub),
+                    ],
+                ),
+                self.assertRaises(ValueError),
+            ):
+                cloud.refresh_google_access(p)
+            self.assertEqual(
+                vault.read_secret(p, "google-billing-read"), "fixture-new-token"
+            )
+
+    def test_windows_hotkey_hold_toggle_and_unregister(self):
+        import ctypes
+        from ctypes import wintypes
+        from unittest.mock import MagicMock
+        from raya.hotkey import Binding
+
+        fake = MagicMock()
+
+        class Win:
+            user32 = fake
+
+        with (
+            patch("sys.platform", "win32"),
+            patch.object(ctypes, "windll", Win, create=True),
+        ):
+            for toggle in (False, True):
+                binding = Binding("Ctrl+F8", toggle)
+                binding.msg.wParam = binding.ident
+                fake.PeekMessageW.side_effect = [1, 0, 1]
+                fake.GetAsyncKeyState.return_value = 0x8000
+                self.assertTrue(binding.poll())
+                fake.GetAsyncKeyState.return_value = 0
+                self.assertEqual(binding.poll(), toggle)
+                self.assertFalse(binding.poll())
+                binding.close()
+                self.assertFalse(binding.poll())
+            self.assertEqual(fake.UnregisterHotKey.call_count, 2)
+            fake.RegisterHotKey.return_value = 0
+            with self.assertRaisesRegex(ValueError, "Kısayol"):
+                Binding("F8", False)
+
+    def test_result_from_other_worker_and_changed_preview(self):
+        from raya.reactor.live_ui import LiveApp
+        from raya.presentation import preview_bytes
+        import hashlib
+
+        p = self.p
+        app = LiveApp(p)
+        try:
+            p.put(
+                "requests",
+                "other",
+                dict(
+                    state="completed",
+                    destination="diagnostic",
+                    operation="diagnose",
+                    result={"text": "bellek kontrol edildi"},
+                ),
+            )
+            app.operator.completed_elsewhere()
+            app.operator.completed_elsewhere()
+            self.assertEqual(app.operator.log.count("bellek kontrol edildi"), 1)
+        finally:
+            app.close()
+        src = p.directory / "report.txt"
+        src.write_bytes(b"rapor")
+        checksum = hashlib.sha256(b"rapor").hexdigest()
+        self.assertEqual(preview_bytes(src, checksum, 64), b"rapor")
+        src.write_bytes(b"farkli")
+        with self.assertRaisesRegex(ValueError, "değişti"):
+            preview_bytes(src, checksum, 64)
+
+    def test_credential_rotation_invalidates_repeat_chat_scope(self):
+        from raya import interaction, vault
+
+        req = {
+            "operation": "ai-generate",
+            "destination": "g",
+            "content": {
+                "prompt": "metin",
+                "zero_cost": True,
+                "routes": [{"provider": "gemini", "alias": "g"}],
+            },
+            "baseline": {},
+        }
+        self.assertTrue(interaction.repeatable(req))
+        vault.store(self.p, "ai-gemini", "fixture-first-key")
+        old = interaction.chat_scope(self.p, req)
+        vault.store(self.p, "ai-gemini", "fixture-second-key")
+        self.assertNotEqual(interaction.chat_scope(self.p, req), old)
+        req["content"]["image"] = {"file": "private.png"}
+        self.assertFalse(interaction.repeatable(req))
+
+    def test_completed_chart_displays_its_real_artifact_on_home(self):
+        from raya import studio
+        from raya.core import decide
+        from raya.reactor.live_ui import LiveApp
+
+        app = LiveApp(self.p)
+        try:
+            with self.p.transaction():
+                req = studio.plan(
+                    self.p, "chart-export", studio.example("chart-export")
+                )
+            with self.p.transaction():
+                receipt = decide(self.p, req["id"], req["digest"], True)
+            self.assertEqual(receipt["state"], "completed")
+            app.operator.completed_elsewhere()
+            app.root.update_idletasks()
+            card = app.operator.window.children["artifact"]
+            self.assertTrue(card.winfo_ismapped())
+            self.assertTrue(
+                any(getattr(child, "image", None) for child in card.winfo_children())
+            )
+            self.assertEqual(app.selected, "Ana Sayfa")
+        finally:
+            app.close()
