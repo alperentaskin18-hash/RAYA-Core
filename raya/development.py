@@ -54,6 +54,8 @@ def sandbox(source, inputs):
     if os.name == "nt":
         command = [
             str(Path(os.environ["SystemRoot"]) / "System32/wsl.exe"),
+            "--cd",
+            "/",
             "--exec",
             "/usr/bin/python3",
             *command[1:],
@@ -67,8 +69,8 @@ def sandbox(source, inputs):
                 input=json.dumps({"source": source, "inputs": inputs}).encode(),
                 stdout=output,
                 stderr=subprocess.DEVNULL,
-                timeout=8,
-                cwd=private,
+                timeout=20 if os.name == "nt" else 8,
+                cwd=os.environ["SystemRoot"] if os.name == "nt" else private,
                 env={k: os.environ[k] for k in ("SystemRoot",) if k in os.environ},
             )
         except (OSError, subprocess.TimeoutExpired):
@@ -96,7 +98,7 @@ def sandbox(source, inputs):
         raise ValueError("restricted runner returned no valid result") from None
 
 
-def git(repo, *args, data=None):
+def git(repo, *args, data=None, private_index=None):
     env = {
         k: os.environ[k]
         for k in ("PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR")
@@ -111,6 +113,8 @@ def git(repo, *args, data=None):
         GIT_COMMITTER_NAME="RAYA Core",
         GIT_COMMITTER_EMAIL="raya@localhost.invalid",
     )
+    if private_index is not None:
+        env["GIT_INDEX_FILE"] = str(private_index)
     result = subprocess.run(
         [
             "git",
