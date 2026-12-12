@@ -1,0 +1,221 @@
+{
+  "runs": [
+    {
+      "affected": 3,
+      "attempts": [
+        {
+          "latency_ms": 63563,
+          "status": "rejected",
+          "test": {
+            "cpu_ns": 0,
+            "examples": [
+              {
+                "expected": "Gök gürültülü",
+                "input": 97
+              }
+            ],
+            "failed": 1,
+            "total": 123
+          },
+          "tokens": 581
+        },
+        {
+          "latency_ms": 4891,
+          "status": "rejected",
+          "test": {
+            "cpu_ns": 0,
+            "examples": [
+              {
+                "expected": "Gök gürültülü",
+                "input": 97
+              }
+            ],
+            "failed": 1,
+            "total": 123
+          },
+          "tokens": 599
+        },
+        {
+          "latency_ms": 4375,
+          "status": "rejected",
+          "test": {
+            "cpu_ns": 0,
+            "examples": [
+              {
+                "expected": "Gök gürültülü",
+                "input": 97
+              }
+            ],
+            "failed": 1,
+            "total": 123
+          },
+          "tokens": 599
+        }
+      ],
+      "base": "d99c174feb9ca4c20b148e21665416925fce42f1",
+      "baseline": {
+        "cpu_ns": 0,
+        "examples": [
+          {
+            "expected": "Gök gürültülü",
+            "input": 97
+          }
+        ],
+        "failed": 1,
+        "total": 123
+      },
+      "feedback": "[{\"input\": 97, \"expected\": \"Gök gürültülü\"}]",
+      "files": 101,
+      "id": "d9fdfabd8cf04b1482d0b413df9ea74d",
+      "kind": "repair",
+      "level": 4,
+      "model": "qwen2.5-coder:1.5b",
+      "original_digest": "f4c74bfdda5c7da72429ccb6d29292e709068f58148eb6b755179248c0f2b81c",
+      "phase": "failed",
+      "plan": "repair condition in raya/reactor/weather.py, reproduce 1 differences, verify 123 probes",
+      "reserved": 12288,
+      "resources": {
+        "available_mb": 3150,
+        "cpu_percent": 28.1,
+        "disk_free_mb": 36701,
+        "ram_mb": 29
+      },
+      "rounds": 3,
+      "seconds": 89.28,
+      "target": "weather",
+      "tests": [
+        "tests/test_audio_center.py",
+        "tests/test_reactor.py"
+      ],
+      "tokens": 1779,
+      "updated": 1797074601,
+      "usd": 0
+    },
+    {
+      "affected": 3,
+      "attempts": [
+        {
+          "latency_ms": 3250,
+          "status": "rejected",
+          "tokens": 137
+        },
+        {
+          "latency_ms": 2686,
+          "status": "rejected",
+          "tokens": 151
+        },
+        {
+          "latency_ms": 3391,
+          "status": "rejected",
+          "tokens": 151
+        }
+      ],
+      "base": "f8003f2acba3e7864b3d4542b220752355ef203e",
+      "baseline": {
+        "cpu_ns": 0,
+        "examples": [
+          {
+            "expected": "Gök gürültülü",
+            "input": 97
+          }
+        ],
+        "failed": 1,
+        "total": 123
+      },
+      "feedback": "Rejected syntax or execution. Use only plain Python and the original signature.",
+      "files": 104,
+      "id": "5c832d7749a4418fb3e771e48bd59698",
+      "kind": "repair",
+      "level": 4,
+      "model": "qwen2.5-coder:1.5b",
+      "original_digest": "f4c74bfdda5c7da72429ccb6d29292e709068f58148eb6b755179248c0f2b81c",
+      "phase": "failed",
+      "plan": "repair condition in raya/reactor/weather.py, reproduce 1 differences, verify 123 probes",
+      "reserved": 12288,
+      "resources": {
+        "available_mb": 3848,
+        "cpu_percent": 18.3,
+        "disk_free_mb": 36476,
+        "ram_mb": 29
+      },
+      "rounds": 3,
+      "seconds": 14.67,
+      "target": "weather",
+      "tests": [
+        "tests/test_audio_center.py",
+        "tests/test_reactor.py"
+      ],
+      "tokens": 439,
+      "updated": 1797075060,
+      "usd": 0
+    },
+    {
+      "affected": 3,
+      "attempts": [
+        {
+          "latency_ms": 3047,
+          "status": "passed",
+          "test": {
+            "cpu_ns": 0,
+            "examples": [],
+            "failed": 0,
+            "total": 123
+          },
+          "tokens": 137
+        }
+      ],
+      "base": "511e73849fbaa5ea97a24fa2bef3eb676d030d70",
+      "baseline": {
+        "cpu_ns": 0,
+        "examples": [
+          {
+            "expected": "Gök gürültülü",
+            "input": 97
+          }
+        ],
+        "failed": 1,
+        "total": 123
+      },
+      "branch": "proposals/8c162b41d8ef4f7094f3e3db39543acf",
+      "candidate_digest": "8c65ab0a2aacb14d4518756647a3cac2eed0294ad27ae5890d8c0ec43c4ac292",
+      "commit": "9c16c5a64ca87e7c6047d4e3d6d67f9f5e9d3b7f",
+      "draft": {
+        "body": "repair condition in raya/reactor/weather.py, reproduce 1 differences, verify 123 probes\nVerified against 511e73849fbaa5ea97a24fa2bef3eb676d030d70. Human review required.",
+        "head": "proposals/8c162b41d8ef4f7094f3e3db39543acf",
+        "title": "RAYA repair · weather"
+      },
+      "files": 104,
+      "id": "8c162b41d8ef4f7094f3e3db39543acf",
+      "kind": "repair",
+      "level": 4,
+      "model": "qwen2.5-coder:1.5b",
+      "original_digest": "f4c74bfdda5c7da72429ccb6d29292e709068f58148eb6b755179248c0f2b81c",
+      "phase": "proposed",
+      "plan": "repair condition in raya/reactor/weather.py, reproduce 1 differences, verify 123 probes",
+      "reserved": 4096,
+      "resources": {
+        "available_mb": 3431,
+        "cpu_percent": 8,
+        "disk_free_mb": 36397,
+        "ram_mb": 29
+      },
+      "result": {
+        "cpu_ns": 0,
+        "examples": [],
+        "failed": 0,
+        "total": 123
+      },
+      "rounds": 1,
+      "seconds": 6.51,
+      "target": "weather",
+      "tests": [
+        "tests/test_audio_center.py",
+        "tests/test_reactor.py"
+      ],
+      "tokens": 137,
+      "updated": 1797075131,
+      "usd": 0
+    }
+  ],
+  "diff": "diff --git a/raya/reactor/weather.py b/raya/reactor/weather.py\nindex e8268a2..710fd78 100644\n--- a/raya/reactor/weather.py\n+++ b/raya/reactor/weather.py\n@@ -51,7 +51,7 @@ def condition(code):\n         return \"Yağmurlu\"\n     if code in (71, 73, 75, 77, 85, 86):\n         return \"Karlı\"\n-    if code in (95, 96, 99):\n+    if code in (95, 96, 99, 97):\n         return \"Gök gürültülü\"\n     return \"Durum bilinmiyor\"\n \n"
+}

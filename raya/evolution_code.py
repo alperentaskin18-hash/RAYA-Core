@@ -8,7 +8,7 @@ import re
 import tempfile
 
 from . import development as dev, vault
-from .core import digest, require
+from .core import require
 
 ROOT = Path(__file__).resolve().parents[1]
 # Host policy. Paths, signatures, probes and expected values are never model output.
@@ -124,6 +124,27 @@ def replacement(name, original, tests, raw):
         canonical(name, edited)
         return edited
     return canonical(name, generated)
+
+
+def research(p, name):
+    """Only fixed vocabulary crosses the boundary from reviewed external records."""
+    terms = {"lines": ("splitlines", "strip"), "weather": ("weather_code", "thunderstorm")}.get(name, ())
+    docs = {term for d in p.all("research_sources").values() for term in terms if term in d.get("terms", [])}
+    projects = sum(any(name in path.lower() for path in row.get("interfaces", []))
+                   for row in p.all("imports").values())
+    faults = sum(row["count"] for row in p.all("faults").values() if row["component"] == name)
+    return dict(terms=sorted(docs), related_projects=projects, observed_faults=faults)
+
+
+def method_hint(candidate):
+    tree = ast.parse(candidate)
+    if any(isinstance(n, ast.In) for n in ast.walk(tree)):
+        return "A tested approach used membership checks."
+    calls = sorted({n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)
+                    and n.attr in {"strip", "splitlines", "get"}})
+    if calls:
+        return "Tested operations: " + ", ".join(calls)
+    return "A tested approach used a single return." if len(tree.body[0].body) == 1 else ""
 
 
 def prompt(p, name, original, tests, feedback, method):

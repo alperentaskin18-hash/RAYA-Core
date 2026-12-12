@@ -396,6 +396,9 @@ def perform(p, op, a, check, emit):
         with p.transaction():
             check()
             p.put("evolution", "config", dict(a, epoch=epoch(p)))
+            worker = p.get("autonomy", "config")
+            if worker and a["level"] < worker["level"]:
+                p.put("autonomy", "config", dict(worker, level=0, state="stopped"))
             p.drop("evolution", "retry")
             event(p, "config", dict(level=a["level"]))
         return a

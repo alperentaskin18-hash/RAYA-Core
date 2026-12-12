@@ -34,11 +34,12 @@ def head(repo):
 
 def control(p, action, level=None, targets=None, **limits):
     with p.transaction():
-        old = p.get("autonomy", "config", {})
+        old = p.get("autonomy", "config", {"level": 0})
         if action == "start":
             require(type(level) is int and level in range(5), "invalid level")
             targets = targets or (list(code.TARGETS) if level in (1, 4) else ["weather", "percent"])
-            require(set(targets) <= code.TARGETS.keys() and (level != 2 or "lines" not in targets),
+            require(len(set(targets)) == len(targets) and set(targets) <= code.TARGETS.keys()
+                    and (level != 2 or "lines" not in targets),
                     "target not authorized")
             for key, value in limits.items():
                 require(type(value) is int and LIMITS[key][1] <= value <= LIMITS[key][2], "invalid limit")
@@ -102,6 +103,19 @@ def tick(p, repo=code.ROOT):
     return result
 
 
+def wait_idle(p):
+    """One HUD launch waits for an idle window. Scheduled ticks need no resident HUD."""
+    cfg = config(p)
+    while cfg["state"] == "running" and cfg == config(p):
+        idle = idle_seconds()
+        if idle < 0:
+            return dict(state="BLOCKED", stage="idle")
+        if idle >= cfg["idle"]:
+            return tick(p)
+        time.sleep(5)
+    return dict(state="stopped")
+
+
 def resources(repo):
     process = psutil.Process()
     return dict(cpu_percent=psutil.cpu_percent(0.15), ram_mb=process.memory_info().rss // 2**20,
@@ -152,13 +166,16 @@ def work(p, repo, cfg, job, check, remote=None):
         return
     require(cfg["level"] >= (3 if kind == "feature" else 2), "level denied")
     previous = p.get("coding_methods", name, {})
+    job["research"] = code.research(p, name)
     method = previous.get("hint", "")
+    if job["research"]["terms"]:
+        method += " Reference terms: " + ", ".join(job["research"]["terms"])
     if "candidate" in job:
         require(digest(job["candidate"]) == job["candidate_digest"], "checkpoint changed")
         code.canonical(name, job["candidate"])
-    save("routing")
-    model = remote.model if remote else code.local_model(p, kind, cfg["memory_mb"])
-    if "candidate" not in job:
+    else:
+        save("routing")
+        model = remote.model if remote else code.local_model(p, kind, cfg["memory_mb"])
         job["model"] = model
     while "candidate" not in job and job["rounds"] < 3 and job["reserved"] + 4096 <= cfg["tokens"]:
         remaining = check()
@@ -199,7 +216,9 @@ def work(p, repo, cfg, job, check, remote=None):
         save("failed")
         return
     check()
-    require(code.evaluate(name, job["candidate"])["failed"] == 0, "verification failed")
+    verification = code.evaluate(name, job["candidate"])
+    require(verification["failed"] == 0, "verification failed")
+    job["verification"] = verification
     with p.transaction():
         check()
         require(head(repo) == job["base"], "base changed")
@@ -209,8 +228,7 @@ def work(p, repo, cfg, job, check, remote=None):
             if cfg["level"] == 4:
                 job["draft"] = dict(title=f"RAYA {kind} · {name}", head=job["branch"],
                                     body=f"{job['plan']}\nVerified against {job['base']}. Human review required.")
-        p.put("coding_methods", name, dict(hint="Preserve the existing grouping and correct only mismatches."
-              if name == "weather" else "Use a single return expression.", verified=job["candidate_digest"]))
+        p.put("coding_methods", name, dict(hint=code.method_hint(job["candidate"]), verified=job["candidate_digest"]))
         save("proposed" if "commit" in job else "tested")
 
 
@@ -251,7 +269,12 @@ def cycle(p, repo=code.ROOT, remote=None, background=False):
             queue.append(pending or dict(id=digest([base, name])[:32] if remote else uuid.uuid4().hex, target=name, kind=kind, base=base,
                           level=cfg["level"], phase="queued", rounds=0, tokens=0, reserved=0,
                           attempts=[], usd=0, updated=now()))
-        queue.sort(key=lambda j: (j["kind"] != "repair", j["target"] != "weather"))
+        def priority(j):
+            evidence = code.research(p, j["target"])
+            return (j["phase"] == "BLOCKED", j["kind"] != "repair", -evidence["observed_faults"],
+                    j["target"] != "weather", -evidence["related_projects"])
+
+        queue.sort(key=priority)
         for item in queue:
             p.put("coding_jobs", item["id"], item)
         if not queue:
@@ -307,7 +330,7 @@ def status(p):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("start", "pause", "stop", "once", "tick", "status", "rollback"))
+    parser.add_argument("action", choices=("start", "pause", "stop", "once", "tick", "wait", "status", "rollback"))
     parser.add_argument("--profile", default=os.environ.get("RAYA_PROFILE", Path.home() / ".raya"))
     parser.add_argument("--level", type=int)
     parser.add_argument("--targets", nargs="+", choices=code.TARGETS)
@@ -316,7 +339,9 @@ def main():
         parser.add_argument("--" + key.replace("_", "-"), type=int, default=value)
     args = parser.parse_args()
     p = Profile(args.profile)
-    if args.action == "tick":
+    if args.action == "wait":
+        result = wait_idle(p)
+    elif args.action == "tick":
         result = tick(p)
     elif args.action == "once":
         result = cycle(p)

@@ -8,6 +8,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+AUTONOMOUS.md
+evidence/evolution/autonomous-v1.json
+raya/evolution_view.py
 .github/workflows/autonomous.yml
 raya/evolution_remote.py
 tools/autonomy_task.ps1

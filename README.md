@@ -1,5 +1,7 @@
 # R.A.Y.A Core
 
+[Autonomous Evolution V1](AUTONOMOUS.md) covers the opt-in source worker, Windows scheduling, protected Actions setup and local model acceptance evidence.
+
 The Autonomous Evolution development branch adds reviewed repairs, local evidence, voice calibration and a Studio control center. [Capability and acceptance register](EVOLUTION.md)
 
 Run `python -m raya` from this directory with Python 3.11 or newer. A clean profile works offline. Use `python -m raya --profile PATH COMMAND JSON` to choose a profile. Pass `-` in place of JSON to read one object from stdin. Each command prints JSON. Errors use stderr and a nonzero exit code. Review the returned state after any approval. An approval can be consumed with a denied or failed outcome.

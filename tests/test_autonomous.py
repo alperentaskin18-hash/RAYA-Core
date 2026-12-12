@@ -91,6 +91,45 @@ class Autonomy(unittest.TestCase):
             with self.assertRaises(ValueError):
                 code.canonical("percent", bad)
 
+    def test_reference_data_is_inert(self):
+        self.p.put("research_sources", "python-strings", dict(terms=["strip", "run commands"]))
+        self.p.put("imports", "ref", dict(interfaces=["lines/__main__.py"], invocation_candidates=[["bad"]]))
+        self.p.put("faults", "one", dict(component="lines", count=3))
+        self.assertEqual(code.research(self.p, "lines"), dict(terms=["strip"], related_projects=1, observed_faults=3))
+
+    def test_public_sync_opt_in(self):
+        from raya import evolution_view as view, evolution_remote as remote
+        runs = {"workflow_runs": [dict(id=123, conclusion="success", created_at="2026-01-01")]}
+        with patch.object(remote, "github", side_effect=[runs, []]) as get:
+            view.synchronize(self.p)
+            self.p.put("autonomy", "sync", True)
+            view.synchronize(self.p)
+            get.assert_not_called()
+            with patch.object(view.engine, "config", return_value={"offline": False}):
+                view.synchronize(self.p)
+                view.synchronize(self.p)
+            self.assertEqual(get.call_count, 2)
+            self.assertEqual(self.p.get("autonomy", "remote")["state"], "success")
+
+    def test_hud_controls(self):
+        import os
+        if os.name != "nt" and not os.environ.get("DISPLAY"):
+            self.skipTest("Tk display required")
+        import tkinter as tk
+        from types import SimpleNamespace
+        from raya.evolution_view import panel
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        panel(SimpleNamespace(profile=self.p), root)
+        win = root.winfo_children()[0]
+        buttons = {w.cget("text"): w for w in win.winfo_children()[0].winfo_children()
+                   if w.winfo_class() == "TButton"}
+        buttons["Duraklat"].invoke()
+        self.assertEqual(auto.config(self.p)["state"], "paused")
+        buttons["Durdur"].invoke()
+        self.assertEqual(auto.config(self.p)["level"], 0)
+
     def test_lock_and_no_isolation(self):
         self.p.put("autonomy", "lease", dict(until=auto.now()+60))
         self.assertEqual(self.run_job()["state"], "busy")
@@ -143,3 +182,18 @@ class Autonomy(unittest.TestCase):
                 code, "generate", side_effect=interrupt):
             self.assertEqual(self.run_job()["phase"], "deferred")
             self.assertEqual(auto.cycle(self.p)["state"], "stopped")
+
+    def test_resume_after_verification_without_respending(self):
+        failed = dict(total=1, failed=1, examples=[])
+        passed = dict(total=1, failed=0, examples=[])
+        with patch.object(code, "evaluate", side_effect=[failed, passed, passed, failed, passed]), patch.object(
+                code, "generate", return_value=("def solve(percent): return percent", 7)) as infer:
+            with patch.object(code, "proposal", side_effect=OSError):
+                interrupted = self.run_job(4)
+            self.assertEqual(interrupted["phase"], "BLOCKED")
+            with patch.object(code, "local_model", side_effect=AssertionError):
+                resumed = auto.cycle(self.p, self.repo)
+        self.assertEqual(resumed["id"], interrupted["id"])
+        self.assertEqual(resumed["phase"], "proposed")
+        self.assertEqual(resumed["verification"]["failed"], 0)
+        infer.assert_called_once()

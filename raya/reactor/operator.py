@@ -84,6 +84,9 @@ class Operator:
     def __init__(self, app):
         self.a = app
         self.p = app.profile
+        if self.p.get("autonomy", "sync"):
+            from ..evolution_view import sync_async
+            sync_async(self.p)
         self.window = None
         self.thread = None
         self.proc = None

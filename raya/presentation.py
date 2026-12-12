@@ -307,6 +307,9 @@ def center(app, body):
     automatic = tk.BooleanVar(body, value=cfg["repair_catalog"])
     opts = ttk.Frame(body)
     opts.pack(fill="x")
+    from .evolution_view import panel
+
+    ttk.Button(opts, text="Otonom geliştirme", command=lambda: panel(app, body)).pack(side="right")
     ttk.Combobox(
         opts, values=list(range(5)), width=3, state="readonly", textvariable=level
     ).pack(side="left")
