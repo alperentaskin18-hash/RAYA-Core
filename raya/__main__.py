@@ -243,6 +243,11 @@ def main():
 
             open_hud(p)
             return
+        if args.command == "cloud-google-login":
+            from .cloud import google_login
+
+            print(json.dumps(google_login(p), ensure_ascii=True))
+            return
         if args.command == "secret-set":
             import getpass
 

@@ -42,6 +42,61 @@ WORDS = {
 }
 
 
+def explain(raw):
+    rules = [
+        (
+            ("key/project mismatch", "numeric project", "key ownership"),
+            "Gemini anahtarı seçilen projeye ait değil. Anahtarın sayısal Google Cloud proje numarasını seçin.",
+        ),
+        (
+            ("billing read credential", "salt okunur", "cloud-platform.read-only"),
+            "Google salt okunur hesap yetkisi doğrulanamadı. AI Merkezi üzerinden Google okuma iznini yeniden verin.",
+        ),
+        (
+            ("incomplete", "truncat", "length"),
+            "Sağlayıcı yanıtı tamamlamadı. Çıktı bütçesini ve kalan kotayı kontrol edin.",
+        ),
+        (
+            ("device", "portaudio", "microphone", "speaker"),
+            "Ses aygıtına ulaşılamadı. Ses ayarlarında aygıtı yenileyip test edin.",
+        ),
+        (
+            ("billing", "ücretsiz", "zero-cost", "eligible", "paid"),
+            "Ücretsiz kullanım doğrulanamadı. AI Merkezi’nde proje, hesap ve kota kanıtını yenileyin.",
+        ),
+        (
+            ("401", "credential", "oauth", "api key"),
+            "Hesap yetkisi eksik veya süresi dolmuş. Sağlayıcı hesabını ve kasa kaydını kontrol edin.",
+        ),
+        (
+            ("403", "permission", "denied"),
+            "İzin verilmedi. İstenen işlemin ve hesabın yetkisini kontrol edin.",
+        ),
+        (
+            ("offline", "connection", "timeout", "unavailable"),
+            "Bağlantı kurulamadı. Çevrimdışı ayarı, servis ve bağlantı durumunu kontrol edin.",
+        ),
+        (
+            ("quota", "429", "budget", "token limit"),
+            "Kota veya istek bütçesi yetersiz. Mevcut sınırları kontrol edin.",
+        ),
+        (
+            ("model", "catalog"),
+            "Seçilen model kullanılamıyor. Model kataloğunu ve rota ayarını kontrol edin.",
+        ),
+        (
+            ("invalid", "unknown", "required", "unsupported"),
+            "Girdi veya yapılandırma geçersiz. Alanları ve teknik ayrıntıları kontrol edin.",
+        ),
+    ]
+    for words, message in rules:
+        if any(w in raw.casefold() for w in words):
+            return message
+    if raw.isascii():
+        return "İşlem başarısız. Teknik neden: " + raw[:360]
+    return raw[:600]
+
+
 def describe(value, depth=0):
     if isinstance(value, str):
         return WORDS.get(value, value)
@@ -75,7 +130,7 @@ def describe(value, depth=0):
 
 def preview(app, req):
     from .studio_hud import show_workspace
-    from .files import directory, filename, stamp
+    from .files import directory, filename
     from .reactor.services import protected
 
     if req.get("destination") == "gemini-live" and req.get("state") in (
@@ -132,28 +187,34 @@ def preview(app, req):
             == req["request_id"]
         ):
             show_workspace(app, app.profile.get("workspaces", result["workspace"]))
-    elif req["destination"] == "chart-export" and result.get("file", "").endswith(
-        ".png"
-    ):
-        show_workspace(
-            app,
-            dict(
-                name="grafik",
-                components=[
-                    dict(
-                        kind="preview",
-                        label=req["content"]["title"],
-                        value=result["file"],
-                    )
-                ],
-            ),
-        )
-    elif req["destination"] == "analyze-document" and result.get("file", "").endswith(
-        ".txt"
-    ):
-        path = directory(app.profile, "exports") / filename(result["file"])
-        if stamp(path)[2] < 16000:
-            app.operator.show(path.read_text(encoding="utf8")[:4000])
+            if app.operator.window:
+                app.operator.window.place_forget()
+    elif req["destination"] in ("file-copy", "file-import") and "sha256" in result:
+        path = directory(app.profile, result["location"]) / filename(result["name"])
+        app.operator.show("Dosya konumu · " + str(path))
+
+
+def preview_bytes(path, checksum, limit):
+    from .transfer_io import identity, pinned
+    from .core import require
+    import os, hashlib
+
+    with pinned(path.parent) as (name, folder):
+        item = name(path.name)
+        expected = identity(os.stat(item, follow_symlinks=False, **folder))
+        if expected[2] > limit:
+            return None
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        with os.fdopen(os.open(item, flags, **folder), "rb") as src:
+            require(
+                identity(os.fstat(src.fileno())) == expected, "Çıktı dosyası değişti."
+            )
+            data = src.read(limit + 1)
+    require(
+        len(data) == expected[2] and hashlib.sha256(data).hexdigest() == checksum,
+        "Çıktının özeti değişti. Önizleme durduruldu.",
+    )
+    return data
 
 
 def center(app, body):
@@ -246,6 +307,9 @@ def center(app, body):
     automatic = tk.BooleanVar(body, value=cfg["repair_catalog"])
     opts = ttk.Frame(body)
     opts.pack(fill="x")
+    from .evolution_view import panel
+
+    ttk.Button(opts, text="Otonom geliştirme", command=lambda: panel(app, body)).pack(side="right")
     ttk.Combobox(
         opts, values=list(range(5)), width=3, state="readonly", textvariable=level
     ).pack(side="left")
@@ -279,19 +343,38 @@ def artifact_card(app, req):
     if old:
         old.destroy()
     box = ttk.Frame(parent, name="artifact")
-    box.pack(fill="x")
+    box.pack(side="bottom", fill="x", before=app.operator.box)
     ttk.Label(
         box,
         text=f"{src.name} · {src.suffix[1:].upper()} · {result.get('bytes', src.stat().st_size):,} B\n{src}",
         wraplength=650,
     ).pack(side="left")
+    image = None
+    if src.suffix.lower() in {".png", ".txt"}:
+        raw = preview_bytes(
+            src,
+            result["sha256"],
+            4 * 1024**2 if src.suffix.lower() == ".png" else 64 * 1024,
+        )
+        if raw and src.suffix.lower() == ".txt":
+            app.operator.show(raw.decode("utf-8", errors="replace")[:4000])
+        elif raw:
+            import io
+            from PIL import Image
+
+            with Image.open(io.BytesIO(raw), formats=["PNG"]) as im:
+                if im.width * im.height <= 4_194_304:
+                    im.thumbnail((256, 144))
+                    image = im.copy()
     if req["destination"] == "project-render":
         from .film import preview, load_overlay
 
         im = preview(req["content"], 0, load_overlay(app.profile, req["content"]))
         im.thumbnail((144, 90))
+        image = im
+    if image is not None:
         pic = ttk.Label(box)
-        pic.image = ImageTk.PhotoImage(im, master=pic)
+        pic.image = ImageTk.PhotoImage(image, master=pic)
         pic.configure(image=pic.image)
         pic.pack(side="left")
 

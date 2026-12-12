@@ -175,6 +175,12 @@ def open_center(root, p, *, background=None, changed=None):
     ttk.Button(
         row, text="Sıkı modu etkinleştir", command=lambda: execute("cloud-init", {})
     ).pack(side="left")
+    if background:
+        ttk.Button(
+            row,
+            text="Google okuma izni",
+            command=lambda: execute("cloud-google-login", {}),
+        ).pack(side="left")
     actions = (
         "cloud-catalog",
         "cloud-accounts",

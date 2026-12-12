@@ -77,7 +77,7 @@ def interpret(p, text, now=None):
             p,
             parts[2],
             int(parts[3]) if len(parts) > 3 else 30,
-            parts[4] if len(parts) > 4 else "Aoede",
+            parts[4] if len(parts) > 4 else None,
             with_context=with_context,
         )
     if lower in ("yöntemleri öner", "suggest workflows"):

@@ -10,6 +10,8 @@ from .storage import child
 from .learning import NoRedirect
 
 DOCS = {
+    "python-strings": "https://raw.githubusercontent.com/python/cpython/3.12/Doc/library/stdtypes.rst",
+    "weather": "https://open-meteo.com/en/docs",
     "gemini-live": "https://raw.githubusercontent.com/googleapis/python-genai/main/google/genai/live.py",
     "tesseract": "https://raw.githubusercontent.com/tesseract-ocr/tesseract/main/README.md",
     "omniroute": "https://raw.githubusercontent.com/diegosouzapw/OmniRoute/v3.8.48/docs/reference/API_REFERENCE.md",
@@ -54,7 +56,10 @@ def perform(p, op, a, check, emit):
             for s in txt.splitlines()
             if s.startswith("# ") or s.startswith("## ")
         ][:30]
+        terms = [word for word in ("splitlines", "strip", "weather_code", "thunderstorm")
+                 if word in txt.casefold()]
         data = dict(
+            terms=terms,
             url=url,
             sha256=hashlib.sha256(buf).hexdigest(),
             headings=headings,

@@ -138,6 +138,18 @@ def payload(route, content):
     limit_key = (
         "max_completion_tokens" if provider in {"openai", "groq"} else "max_tokens"
     )
+    if content.get("continuation"):
+        messages.extend(
+            [
+                {"role": "assistant", "content": content["continuation"]},
+                {
+                    "role": "user",
+                    "content": "Continue exactly where the answer stopped, without repeating it.",
+                },
+            ]
+        )
+    if content.get("reasoning_effort") and provider == "gemini":
+        body["reasoning_effort"] = content["reasoning_effort"]
     body[limit_key] = content["max_output_tokens"]
     previous = content["tool_results"]
     if provider == "chatgpt":
@@ -236,6 +248,10 @@ def payload(route, content):
     if content["stream"]:
         body["stream_options"] = {"include_usage": True}
     return body
+
+
+class IncompleteReply(ValueError):
+    """The provider returned only a prefix of the requested answer."""
 
 
 class Reply:
@@ -351,12 +367,16 @@ class Reply:
 
     def result(self, content):
         require(self.finish, "incomplete provider response")
-        if self.calls or content["schema"]:
-            require(
-                self.finish
-                in {"stop", "tool_calls", "end_turn", "tool_use", "stop_sequence"},
-                "incomplete structured or tool response",
-            )
+        if self.finish in ("length", "max_tokens", "MAX_TOKENS"):
+            raise IncompleteReply("Yanıt çıktı sınırında kesildi.")
+        if self.finish not in {
+            "stop",
+            "tool_calls",
+            "end_turn",
+            "tool_use",
+            "stop_sequence",
+        }:
+            raise ValueError("Provider stopped before completing its response")
         tools = tool_map(content["tools"])
         calls = []
         for _, call in sorted(self.calls.items()):

@@ -1,0 +1,38 @@
+{
+  "verification": "in-memory devices and transport, real installed Google GenAI SDK schemas",
+  "scenarios": [
+    {
+      "case": "cancel",
+      "transitions": [
+        "interrupted",
+        "output closed",
+        "input closed",
+        "transport closed",
+        "client closed"
+      ],
+      "input_bytes": 640,
+      "playback_verified": true,
+      "prior_turns_disclosed": 0,
+      "transcript_saved": false
+    },
+    {
+      "case": "disconnect",
+      "transitions": [
+        "interrupted",
+        "output closed",
+        "input closed",
+        "transport closed",
+        "client closed"
+      ],
+      "input_bytes": 640,
+      "playback_verified": true,
+      "prior_turns_disclosed": 1,
+      "transcript_saved": true
+    }
+  ],
+  "quota_states": [
+    "cancelled",
+    "failed"
+  ],
+  "authenticated": false
+}

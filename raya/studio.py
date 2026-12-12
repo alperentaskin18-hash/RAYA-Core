@@ -22,6 +22,20 @@ CHART_EXAMPLE = dict(
 )
 
 CATALOG = {
+    "interaction-settings": (
+        "interaction",
+        ["profile.preferences", "approval.configure"],
+        dict(
+            mode="MANUEL",
+            text="auto",
+            voice="gemini-live",
+            language="tr",
+            speaker="Charon",
+            key="F8",
+            toggle=False,
+            global_ptt=False,
+        ),
+    ),
     **{
         op: ("methods", ["profile.correction"], args)
         for op, args in (

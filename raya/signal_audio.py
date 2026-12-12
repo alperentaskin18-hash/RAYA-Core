@@ -40,3 +40,12 @@ class InputGain:
             gain_db=round(20 * math.log10(gain), 1),
             noise_floor=round(self.floor, 1),
         )
+
+
+def level(pcm):
+    """Peak amplitude of a bounded sample of actual 16-bit playback or input."""
+    samples = memoryview(pcm).cast("h")
+    return (
+        max((abs(x) for x in samples[:: max(1, len(samples) // 160)]), default=0)
+        / 32768
+    )

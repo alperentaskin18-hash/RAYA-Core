@@ -50,6 +50,12 @@ def exercise(p):
                 isinstance(config, types.LiveConnectConfig) and model == route["model"]
             )
 
+            assert config.system_instruction == "Use Turkish."
+            assert (
+                config.speech_config.voice_config.prebuilt_voice_config.voice_name
+                == "Charon"
+            )
+
             async def receive():
                 while not sends:
                     await asyncio.sleep(0.005)
@@ -129,12 +135,7 @@ def exercise(p):
             ),
             patch.object(voice_audio, "audio_client", audio),
         ):
-            args = dict(
-                route="fixture",
-                seconds=5,
-                voice="Aoede",
-                binding=live_session.binding(p, "fixture"),
-            )
+            args = live_session.proposal(p, "fixture", 5)["content"]
             if reason == "disconnect":
                 args["conversation"] = live_session.shared_context(p)
             try:
