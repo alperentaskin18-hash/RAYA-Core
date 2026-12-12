@@ -56,6 +56,25 @@ class Autonomy(unittest.TestCase):
         result = code.replacement("weather", original, tests, "example\n```python\nif code in (1, 2, 3):\n```")
         self.assertIn("(1, 2, 3)", result)
 
+    def test_remote_admission_and_billing(self):
+        from raya import evolution_remote as remote
+        env = dict(GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted", RUNNER_OS="Linux",
+                   GITHUB_REPOSITORY=remote.REPOSITORY, GITHUB_EVENT_NAME="schedule", GITHUB_REF="refs/heads/main",
+                   GITHUB_SHA=self.base, GITHUB_RUN_ID="1", GITHUB_RUN_ATTEMPT="1",
+                   GOOGLE_READ="test", RAYA_PROJECT="123", GEMINI_KEY="fixture")
+        info = dict(private=False, visibility="public", full_name=remote.REPOSITORY, default_branch="main")
+        runs = dict(total_count=1, workflow_runs=[dict(id=1)])
+        with patch.dict(remote.os.environ, env), patch.object(auto, "head", return_value=self.base):
+            with patch.object(remote, "github", side_effect=[info, runs]):
+                self.assertEqual(remote.gate(), "main")
+            for metadata, quota in [(dict(info, private=True), runs), (info, dict(runs, total_count=7))]:
+                with patch.object(remote, "github", side_effect=[metadata, quota]), self.assertRaises(ValueError):
+                    remote.gate()
+            with patch.object(remote.cloud, "google_unbilled", return_value={"unbilled": False}), patch.object(
+                    remote, "api") as send, self.assertRaises(ValueError):
+                remote.Gemini().generate("fixture", 10)
+            send.assert_not_called()
+
     def test_guards(self):
         self.assertEqual(auto.cycle(self.p)["level"], 0)
         with self.assertRaises(ValueError):

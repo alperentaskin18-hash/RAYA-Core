@@ -248,7 +248,7 @@ def cycle(p, repo=code.ROOT, remote=None, background=False):
                     or j["phase"] == "tested" and cfg["level"] >= 3) for j in matches):
                 continue
             pending = next((j for j in matches if j["phase"] not in FINAL and j["level"] == cfg["level"]), None)
-            queue.append(pending or dict(id=uuid.uuid4().hex, target=name, kind=kind, base=base,
+            queue.append(pending or dict(id=digest([base, name])[:32] if remote else uuid.uuid4().hex, target=name, kind=kind, base=base,
                           level=cfg["level"], phase="queued", rounds=0, tokens=0, reserved=0,
                           attempts=[], usd=0, updated=now()))
         queue.sort(key=lambda j: (j["kind"] != "repair", j["target"] != "weather"))

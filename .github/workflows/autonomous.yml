@@ -1,0 +1,58 @@
+name: RAYA Autonomous Evolution
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions: {}
+concurrency:
+  group: raya-evolution-v1
+  cancel-in-progress: false
+jobs:
+  develop:
+    if: >-
+      github.event.repository.visibility == 'public' &&
+      github.ref_name == github.event.repository.default_branch &&
+      github.ref_type == 'branch' &&
+      vars.RAYA_LEVEL == '4' &&
+      (github.event_name == 'workflow_dispatch' || vars.RAYA_SCHEDULE == 'enabled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: raya-evolution
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Trusted host regression and boundary checks
+        run: |
+          python -m pip install --only-binary=:all: psutil==7.0.0 Pillow==11.3.0
+          python -m unittest discover -s tests -p test_autonomous.py
+          python -m unittest discover -s tests -p test_cloud.py
+          python -m unittest discover -s tests -p test_development.py
+      - name: Verify public runner allowance and daily task budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m raya.evolution_remote gate
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        id: auth
+        with:
+          workload_identity_provider: ${{ vars.RAYA_WIF_PROVIDER }}
+          service_account: ${{ vars.RAYA_READER }}
+          token_format: access_token
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Diagnose, test in seccomp and open a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAYA_PROJECT: ${{ vars.RAYA_PROJECT }}
+          RAYA_TARGETS: ${{ vars.RAYA_TARGETS }}
+          GOOGLE_READ: ${{ steps.auth.outputs.access_token }}
+          GEMINI_KEY: ${{ secrets.RAYA_GEMINI_KEY }}
+        run: python -m raya.evolution_remote run

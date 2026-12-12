@@ -313,15 +313,17 @@ def google_login(p):
     return {"state": "Google salt okunur hesap yetkisi kaydedildi."}
 
 
-def google_unbilled(p, route):
+def google_unbilled(p, route, *, federated=None):
     """Read provider-controlled key ownership and current project billing status."""
-    admin = vault.read_secret(p, "google-billing-read")
+    admin = federated[0] if federated else vault.read_secret(p, "google-billing-read")
+    if federated:
+        require(admin and federated[1], "missing remote credentials")
     if not admin:
         if not vault.read_secret(p, "google-oauth-refresh"):
             return None
         admin = refresh_google_access(p)
-    refreshed = False
-    key = vault.read_secret(p, key_name(route))
+    refreshed = bool(federated)
+    key = federated[1] if federated else vault.read_secret(p, key_name(route))
     require(
         key and admin.isascii() and admin.isprintable(),
         "invalid Google read credential",
