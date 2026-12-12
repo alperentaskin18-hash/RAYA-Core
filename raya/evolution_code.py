@@ -117,8 +117,12 @@ def focus(name, original, tests):
 def replacement(name, original, tests, raw):
     generated = raw.strip().removeprefix("```python").removesuffix("```").strip()
     line = focus(name, original, tests)
-    if line and generated.startswith("if ") and generated.splitlines()[0].endswith(":"):
-        generated = original.replace(line, generated.splitlines()[0], 1)
+    if line:
+        matches = re.findall(r"(?m)^\s*(if code (?:in |== )[0-9, ()]+:)\s*$", generated)
+        require(len(matches) == 1, "expected a single membership predicate")
+        edited = original.replace(line, matches[0], 1)
+        canonical(name, edited)
+        return edited
     return canonical(name, generated)
 
 
@@ -194,7 +198,8 @@ def proposal(repo, job, candidate):
     path = TARGETS[name][0]
     require(re.fullmatch("[0-9a-f]{32}", job["id"]), "invalid proposal id")
     before, original, after = source(repo, base, name)
-    require(candidate == canonical(name, candidate) and candidate != original, "invalid patch")
+    canonical(name, candidate)
+    require(candidate != original, "unchanged patch")
     data = (before + candidate + after).encode()
     compile(data, path, "exec")
     with tempfile.TemporaryDirectory() as tmp:

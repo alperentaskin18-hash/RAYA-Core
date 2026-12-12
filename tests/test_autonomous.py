@@ -36,6 +36,26 @@ class Autonomy(unittest.TestCase):
         auto.control(self.p, "start", level, ["percent"], **limits)
         return auto.cycle(self.p, self.repo)
 
+    def test_idle_and_schedule(self):
+        auto.control(self.p, "start", 2)
+        with patch.object(auto, "idle_seconds", return_value=1):
+            self.assertEqual(auto.tick(self.p)["state"], "waiting_for_idle")
+        with patch.object(auto, "idle_seconds", return_value=500), patch.object(
+            auto, "cycle", return_value={"state": "idle"}
+        ) as cycle, patch("psutil.Process"):
+            auto.tick(self.p)
+            auto.tick(self.p)
+            cycle.assert_called_once()
+        self.assertGreater(auto.config(self.p)["due"], auto.now())
+        auto.control(self.p, "pause")
+        self.assertEqual(auto.tick(self.p)["state"], "paused")
+
+    def test_fenced_predicate(self):
+        original = 'def condition(code):\n    if code in (1, 2):\n        return "Açık"\n'
+        tests = dict(failed=1, examples=[dict(input=3, expected="Açık")])
+        result = code.replacement("weather", original, tests, "example\n```python\nif code in (1, 2, 3):\n```")
+        self.assertIn("(1, 2, 3)", result)
+
     def test_guards(self):
         self.assertEqual(auto.cycle(self.p)["level"], 0)
         with self.assertRaises(ValueError):

@@ -65,6 +65,43 @@ class Suspended(Exception):
     pass
 
 
+def idle_seconds():
+    if os.name != "nt":
+        return -1
+    import ctypes
+    from ctypes import wintypes
+
+    class LastInput(ctypes.Structure):
+        _fields_ = [("size", wintypes.UINT), ("tick", wintypes.DWORD)]
+
+    data = LastInput(ctypes.sizeof(LastInput), 0)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(data)):
+        return -1
+    return ((ctypes.windll.kernel32.GetTickCount() - data.tick) & 0xffffffff) // 1000
+
+
+def tick(p, repo=code.ROOT):
+    cfg = config(p)
+    if cfg["state"] != "running" or cfg["due"] > now():
+        return cfg
+    if idle_seconds() < cfg["idle"]:
+        return dict(state="waiting_for_idle")
+    if os.name == "nt":
+        psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+    result = cycle(p, repo, background=True)
+    if result.get("state") == "busy":
+        return result
+    with p.transaction():
+        if config(p) == cfg:
+            pending = any(j["phase"] == "queued" and j["base"] == result.get("base")
+                          for j in p.all("coding_jobs").values())
+            soon = pending or result.get("phase") == "deferred"
+            cfg["due"] = now() + (300 if soon else cfg["interval"] * 60)
+            p.put("autonomy", "config", cfg)
+            p.put("autonomy", "last_tick", dict(at=now(), state=result.get("state", result.get("phase"))))
+    return result
+
+
 def resources(repo):
     process = psutil.Process()
     return dict(cpu_percent=psutil.cpu_percent(0.15), ram_mb=process.memory_info().rss // 2**20,
@@ -87,6 +124,8 @@ def work(p, repo, cfg, job, check, remote=None):
         job.update(phase=phase, updated=now(), **fields)
         p.put("coding_jobs", job["id"], job)
 
+    for key in ("error", "stage"):
+        job.pop(key, None)
     save("analyzing")
     graph = engineering.impact(p, repo, symbol, check)
     require(graph["revision"] == job["base"], "base changed")
@@ -114,9 +153,13 @@ def work(p, repo, cfg, job, check, remote=None):
     require(cfg["level"] >= (3 if kind == "feature" else 2), "level denied")
     previous = p.get("coding_methods", name, {})
     method = previous.get("hint", "")
+    if "candidate" in job:
+        require(digest(job["candidate"]) == job["candidate_digest"], "checkpoint changed")
+        code.canonical(name, job["candidate"])
     save("routing")
     model = remote.model if remote else code.local_model(p, kind, cfg["memory_mb"])
-    job["model"] = model
+    if "candidate" not in job:
+        job["model"] = model
     while "candidate" not in job and job["rounds"] < 3 and job["reserved"] + 4096 <= cfg["tokens"]:
         remaining = check()
         text = code.prompt(p, name, original, baseline, job.get("feedback", ""), method)
@@ -186,6 +229,8 @@ def cycle(p, repo=code.ROOT, remote=None, background=False):
     stage = "preflight"
 
     def check():
+        if background and idle_seconds() < cfg["idle"]:
+            raise Suspended
         remaining = int(cfg["seconds"] - (time.monotonic()-started))
         if remaining < 1 or config(p) != cfg or p.get("autonomy", "lease", {}).get("owner") != lease:
             raise Suspended
@@ -262,7 +307,7 @@ def status(p):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("start", "pause", "stop", "once", "status", "rollback"))
+    parser.add_argument("action", choices=("start", "pause", "stop", "once", "tick", "status", "rollback"))
     parser.add_argument("--profile", default=os.environ.get("RAYA_PROFILE", Path.home() / ".raya"))
     parser.add_argument("--level", type=int)
     parser.add_argument("--targets", nargs="+", choices=code.TARGETS)
@@ -271,7 +316,9 @@ def main():
         parser.add_argument("--" + key.replace("_", "-"), type=int, default=value)
     args = parser.parse_args()
     p = Profile(args.profile)
-    if args.action == "once":
+    if args.action == "tick":
+        result = tick(p)
+    elif args.action == "once":
         result = cycle(p)
     elif args.action == "status":
         result = status(p)
