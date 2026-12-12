@@ -51,7 +51,7 @@ def condition(code):
         return "Yağmurlu"
     if code in (71, 73, 75, 77, 85, 86):
         return "Karlı"
-    if code in (95, 96, 99):
+    if code in (95, 96, 97, 99):
         return "Gök gürültülü"
     return "Durum bilinmiyor"
 
