@@ -99,9 +99,24 @@ def audit(html, browser=False):
                 for width in (390, 1280):
                     page.set_viewport_size({"width": width, "height": 820})
                     page.set_content(html, wait_until="domcontentloaded")
-                    overflow = page.evaluate("document.documentElement.scrollWidth > innerWidth")
-                    empty = page.locator("button:disabled,button:not([type]):not([onclick]):not(form button)").count()
-                    scans.append(dict(width=width, overflow=overflow, review_buttons=empty))
+                    stats = page.evaluate("""() => {
+                        const root = document.documentElement;
+                        const viewport = root.clientWidth;
+                        const oversized = Array.from(document.querySelectorAll('body *'))
+                            .filter(node => {
+                                const rect = node.getBoundingClientRect();
+                                return rect.width > 0 && rect.height > 0 &&
+                                    (rect.left < -1 || rect.right > viewport + 1);
+                            });
+                        const buttons = Array.from(document.querySelectorAll("button"))
+                            .filter(node => node.matches(":disabled") ||
+                                (!node.form && !node.hasAttribute("onclick") &&
+                                 !node.hasAttribute("popovertarget")));
+                        return {overflow: Math.max(root.scrollWidth, document.body.scrollWidth)
+                                          > viewport + 1,
+                                outside_viewport: oversized.length, review_buttons: buttons.length};
+                    }""")
+                    scans.append(dict(width=width, **stats))
                 result["browser"] = scans
             finally:
                 client.close()

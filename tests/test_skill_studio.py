@@ -194,11 +194,14 @@ class StudioTest(unittest.TestCase):
             self.skipTest("No system Chrome")
         page = media.designs(ui.SITE)["deniz"]
         self.assertFalse(any(r["overflow"] for r in media.audit(page,True)["browser"]))
-        broken = page.replace("</body>",'<button disabled>Gönder</button><div style="width:2200px"></div></body>')
+        broken = page.replace("</body>",'<button disabled>Gönder</button><div style="width:2200px;height:48px">Geniş öğe</div></body>')
         scans = media.audit(broken,True)["browser"]
         self.assertEqual(scans,media.audit(broken,True)["browser"])
         self.assertEqual([r["width"] for r in scans],[390,1280])
-        self.assertTrue(all(r["overflow"] and r["review_buttons"]==1 for r in scans))
+        for scan in scans:
+            self.assertEqual(scan["review_buttons"],1,scan)
+            self.assertGreaterEqual(scan["outside_viewport"],1,scan)
+            self.assertTrue(scan["overflow"],scan)
 
     def test_full_hd_short(self):
         import av
