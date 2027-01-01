@@ -2,7 +2,7 @@
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
-import io
+import shutil
 import math
 import os
 import re
@@ -85,7 +85,10 @@ def audit(html, browser=False):
     if browser:
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:
-            client = pw.chromium.launch(channel="msedge" if os.name == "nt" else None)
+            channel = "msedge" if os.name == "nt" else None
+            if channel is None and not Path(pw.chromium.executable_path).is_file() and shutil.which("google-chrome"):
+                channel = "chrome"
+            client = pw.chromium.launch(channel=channel)
             try:
                 context = client.new_context(offline=True, java_script_enabled=False,
                                              service_workers="block", accept_downloads=False)

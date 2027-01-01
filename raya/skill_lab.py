@@ -5,7 +5,7 @@ from importlib.resources import files
 import json
 import re
 from pathlib import Path
-from time import time
+from time import time, monotonic
 
 from .core import digest, require, text_field
 from . import evolution_code as code
@@ -57,7 +57,7 @@ def question(profile, key, task):
         + catalog()[key]["name"] + "\n" + excerpt + "\nKullanıcı görevi:\n" + task)
 
 
-def consult(p, prompt, cancel):
+def consult(p, prompt, cancel, model=None, cfg=None):
     """Read-only advice from an installed loopback Ollama model."""
     from . import autonomous as auto, studio, vault
     text_field(prompt, "prompt", 2600)
@@ -66,13 +66,55 @@ def consult(p, prompt, cancel):
         require(not cancel.is_set() and studio.epoch(p) == epoch, "Durduruldu")
     check()
     require(not any(vault.contains(prompt, s) for s in vault.values(p)), "protected content")
-    cfg = auto.DEFAULT | auto.config(p)
-    model = code.local_model(p, "skill_advice", cfg["memory_mb"])
+    if cfg is None:
+        cfg = auto.DEFAULT | auto.config(p)
+    if model is None:
+        model = code.local_model(p, "skill_advice", cfg["memory_mb"])
     check()
     answer, used = code.generate(model, prompt, min(90, cfg["seconds"]), cfg["threads"])
     check()
     require(not any(vault.contains(answer, s) for s in vault.values(p)), "protected content")
     return {"model": model, "tokens": used, "answer": answer}
+
+
+def experiment(p, rows, cancel, report):
+    """Single installed model and identical model settings for both arms."""
+    from . import autonomous as auto, studio
+    require(isinstance(rows, list) and 1 <= len(rows) <= 5, "1–5 görev gerekli")
+    epoch = studio.epoch(p)
+    prepared, seen = [], set()
+    for row in rows:
+        name = text_field(row["id"], "id", 80)
+        require(name not in seen and row["skill"] in catalog(), "kimlik veya yetenek geçersiz")
+        seen.add(name)
+        task = row["task"]
+        enriched = question(p,row["skill"],task)
+        baseline = enriched.split("\n",1)[0] + "\nKullanıcı görevi:\n" + task
+        prepared.append((name,row["expected"],baseline,enriched))
+    cfg = auto.DEFAULT | auto.config(p)
+    def check():
+        require(not cancel.is_set() and studio.epoch(p) == epoch, "Durduruldu")
+    check()
+    model = code.local_model(p, "skill_eval", cfg["memory_mb"])
+    results = []
+    for index,(name,expected,left,right) in enumerate(prepared):
+        row = {"id":name,"expected":expected}
+        arms = [("without",left),("with",right)]
+        for arm,prompt in (arms if index%2==0 else reversed(arms)):
+            check()
+            report(f"{index+1}/{len(prepared)} · {arm}")
+            start = monotonic()
+            receipt = consult(p,prompt,cancel,model,cfg)
+            check()
+            answer = receipt["answer"].strip()
+            try:
+                row[arm] = json.loads(answer)
+            except (ValueError, RecursionError):
+                row[arm] = answer
+            row[arm+"_seconds"] = round(monotonic()-start,3)
+            row[arm+"_tokens"] = receipt["tokens"]
+        results.append(row)
+    return dict(model=model, scores=evaluate(results), cases=results)
 
 
 def route(task):
@@ -198,8 +240,12 @@ def remember_verified(p, job):
 def mapping(symbol, root=Path(__file__).resolve().parent):
     require(symbol.isidentifier() and len(symbol) <= 100, "Python sembolü gerekli")
     hits = []
-    for path in sorted(root.rglob("*.py")):
-        if not path.resolve().is_relative_to(root.resolve()) or path.stat().st_size > 2000000:
+    folders = [(root,"")]
+    tests = root.parent/"tests"
+    if (root.parent/"pyproject.toml").is_file() and tests.is_dir() and not tests.is_symlink():
+        folders.append((tests,"tests/"))
+    for base,prefix,path in ((d,pre,p) for d,pre in folders for p in sorted(d.rglob("*.py"))):
+        if not path.resolve().is_relative_to(base.resolve()) or path.stat().st_size > 2000000:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8-sig"))
         for node in ast.walk(tree):
@@ -211,7 +257,7 @@ def mapping(symbol, root=Path(__file__).resolve().parent):
                 kind = "import"
             else:
                 continue
-            hits.append(dict(file=path.relative_to(root).as_posix(), line=node.lineno, kind=kind))
+            hits.append(dict(file=prefix+path.relative_to(base).as_posix(), line=node.lineno, kind=kind))
     return dict(symbol=symbol, matches=hits)
 
 

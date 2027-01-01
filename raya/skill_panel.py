@@ -60,6 +60,8 @@ def run(p, key, data, cancel, report, dest=None, wav=None, browser=False):
     if key == "check":
         return lab.check(data)
     if key == "eval":
+        if isinstance(data,dict) and "ollama" in data:
+            return lab.experiment(p,data["ollama"],cancel,report)
         return lab.evaluate(data)
     if key == "delta":
         return lab.delta(data["before"], data["after"])
@@ -154,6 +156,12 @@ def open_lab(app, parent):
             child.destroy()
         if key in ("qa","delta"):
             ttk.Button(options,text="HTML aç" if key=="qa" else "İki rapor aç",command=read_files).pack(side="left")
+        if key=="eval":
+            def load_trial():
+                edit({"ollama":[{"id":"sınır-1","skill":"quality","task":
+                    "Yüzde değeri 0 ile 100 arasına sınırlanırsa 107 ne olur? Sadece JSON sayısı döndür.",
+                    "expected":100}]})
+            ttk.Button(options,text="Yerel A/B örneği yükle",command=load_trial).pack(side="left")
         if key=="qa":
             ttk.Checkbutton(options,text="Tarayıcıda da ölç (Playwright)",variable=browser).pack(side="left")
         if key=="improve":
@@ -206,6 +214,14 @@ def open_lab(app, parent):
                 data = None
             else:
                 data = raw if key in ("qa","map") else json.loads(raw)
+                if key=="eval" and isinstance(data,dict) and "ollama" in data:
+                    n = len(data["ollama"])
+                    require(1 <= n <= 5, "1–5 görev gerekli")
+                    if not messagebox.askyesno("Yerel Ollama",
+                        f"{n} görev için toplam {2*n} model çağrısı yapılsın mı? "
+                        "Görevler kılavuzlu ve kılavuzsuz olarak karşılaştırılır. Beklenen cevap gönderilmez.",
+                        parent=win):
+                        return
                 if key=="voice":
                     wav = filedialog.askopenfilename(parent=win,filetypes=[("PCM WAV","*.wav")])
                     if not wav:

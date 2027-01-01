@@ -173,3 +173,40 @@ class StudioTest(unittest.TestCase):
                 self.assertEqual(errors,[])
         finally:
             root.destroy()
+
+    def test_ollama_comparison(self):
+        data = {"ollama":[{"id":"a","task":"Sınır değerini belirle","expected":7331,"skill":"quality"}]}
+        with patch.object(lab.code,"local_model",return_value="qwen2.5-coder:1.5b") as choose, \
+             patch.object(lab.code,"generate",side_effect=[("0",25),("7331",240)]) as gen:
+            receipt = self.call("eval",data)
+            choose.assert_called_once()
+            self.assertEqual(receipt["scores"]["gained"],["a"])
+            self.assertEqual(receipt["cases"][0]["with_tokens"],240)
+            prompts = [c.args[1] for c in gen.call_args_list]
+            self.assertNotIn("7331"," ".join(prompts))
+            self.assertLess(len(prompts[0]),len(prompts[1]))
+            self.assertTrue(all(data["ollama"][0]["task"] in p for p in prompts))
+
+    def test_mobile_and_wide(self):
+        import os
+        import shutil
+        if os.name != "nt" and not shutil.which("google-chrome"):
+            self.skipTest("No system Chrome")
+        page = media.designs(ui.SITE)["deniz"]
+        self.assertFalse(any(r["overflow"] for r in media.audit(page,True)["browser"]))
+        broken = page.replace("</body>",'<button disabled>Gönder</button><div style="width:2200px"></div></body>')
+        scans = media.audit(broken,True)["browser"]
+        self.assertEqual(scans,media.audit(broken,True)["browser"])
+        self.assertEqual([r["width"] for r in scans],[390,1280])
+        self.assertTrue(all(r["overflow"] and r["review_buttons"]==1 for r in scans))
+
+    def test_full_hd_short(self):
+        import av
+        path = self.path/"short.mp4"
+        report = self.call("video",dict(ui.SCENES,size=[1080,1920]),dest=path)
+        self.assertEqual(report["frames"],240)
+        with av.open(str(path)) as movie:
+            v = movie.streams.video[0]
+            self.assertEqual((v.width,v.height,v.average_rate),(1080,1920,30))
+            self.assertEqual(v.time_base*v.duration,8)
+            self.assertEqual(sum(1 for _ in movie.decode(video=0)),240)
