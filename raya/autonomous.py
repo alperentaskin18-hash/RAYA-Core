@@ -230,9 +230,11 @@ def work(p, repo, cfg, job, check, remote=None):
                                     body=f"{job['plan']}\nVerified against {job['base']}. Human review required.")
         p.put("coding_methods", name, dict(hint=code.method_hint(job["candidate"]), verified=job["candidate_digest"]))
         save("proposed" if "commit" in job else "tested")
+        from .skill_lab import remember_verified
+        remember_verified(p, job)
 
 
-def cycle(p, repo=code.ROOT, remote=None, background=False):
+def cycle(p, repo=code.ROOT, remote=None, background=False, *, deadline=None, cancelled=None):
     cfg = config(p)
     if cfg["state"] != "running" or not cfg["level"]:
         return cfg
@@ -250,11 +252,17 @@ def cycle(p, repo=code.ROOT, remote=None, background=False):
         if background and idle_seconds() < cfg["idle"]:
             raise Suspended
         remaining = int(cfg["seconds"] - (time.monotonic()-started))
+        if deadline is not None:
+            remaining = min(remaining, int(deadline - time.time()))
+        if cancelled is not None and cancelled():
+            raise Suspended
         if remaining < 1 or config(p) != cfg or p.get("autonomy", "lease", {}).get("owner") != lease:
             raise Suspended
         return remaining
 
     try:
+        if deadline is not None or cancelled is not None:
+            check()
         base = head(repo)
         prior = list(p.all("coding_jobs").values())
         queue = []
