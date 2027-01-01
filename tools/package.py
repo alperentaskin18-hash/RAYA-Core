@@ -1,4 +1,4 @@
-"""Create an original-source-only ZIP with an explicit reviewed file allowlist."""
+"""Create an licensed source ZIP with an explicit reviewed file allowlist."""
 
 import argparse
 import hashlib
@@ -8,6 +8,13 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
+SKILL_STUDIO.md
+RAYA_Studio.pyw
+raya/skill_lab.py
+raya/skill_media.py
+raya/skill_panel.py
+raya/skill_guides.json
+tests/test_skill_studio.py
 AUTONOMOUS.md
 evidence/evolution/autonomous-v1.json
 raya/evolution_view.py

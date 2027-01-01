@@ -182,7 +182,8 @@ def open_panel(app, initial):
     app.place_workspace()
     nav = ttk.Frame(panel)
     nav.pack(side="left", fill="y", padx=(0, 10))
-    ttk.Label(nav, text="Üretim stüdyosu").pack(anchor="w")
+    from .skill_panel import open_lab
+    ttk.Button(nav, text="Yetenek atölyesi · 12", command=lambda: open_lab(app, panel)).pack(fill="x")
     listing = tk.Listbox(nav, exportselection=False, width=25, height=12)
     listing.pack(fill="both", expand=True)
     choices = [

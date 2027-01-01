@@ -13,7 +13,8 @@ license-files = ["LICENSE", "NOTICE"]
 
 [project.optional-dependencies]
 live = ["google-genai>=1.55,<3"]
-studio = ["numpy>=1.26,<3", "mss>=10,<11", "pynput>=1.7,<2", "opencv-python-headless>=4.10,<5"]
+webqa = ["playwright>=1.49,<2"]
+studio = ["playwright>=1.49,<2", "av>=14,<19", "numpy>=1.26,<3", "mss>=10,<11", "pynput>=1.7,<2", "opencv-python-headless>=4.10,<5"]
 images = ["Pillow==13.0.0"]
 voice = ["sounddevice==0.5.6", "pocketsphinx==5.0.4", "vosk==0.3.45"]
 
@@ -24,5 +25,5 @@ raya = "raya.__main__:main"
 packages = ["raya", "raya.reactor"]
 
 [tool.setuptools.package-data]
-raya = ["speech.ps1"]
+raya = ["speech.ps1", "skill_guides.json"]
 "raya.reactor" = ["*.png"]
