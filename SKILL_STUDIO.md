@@ -1,6 +1,8 @@
 # R.A.Y.A. · Yetenek atölyesi
 
-Studio → Yetenek atölyesi · 12 üzerinden bir araç seçin. Düzenlenebilir örneği değiştirip Çalıştır'a basın. Örnek girdiler gerçek performans sonucu değildir. Yerel uyarlamalar harici komut veya eklenti indirmez. Her aracın GitHub'daki SKILL.md kaynağı, sabit sürümü ve lisansı "Kaynak ve lisans" görünümünde çevrimdışı okunur. Dış kılavuzlardaki kurulum talimatları otomatik yürütülmez.
+Windows'ta Python 3.11 veya 3.12 ve Tk kuruluysa kaynak ZIP'ini ayrı klasöre çıkarıp RAYA_Studio.pyw dosyasına çift tıklayın. Bu giriş etkin R.A.Y.A. profiliyle açılır. Gerekirse onayınızla PyPI'dan bağımlılıkları kullanıcıya özel Studio ortamına kurar. Genel Python ortamınıza paket eklemez. İlk kurulum için internet gerekir. ZIP ile otonom kaynak geliştirme yapılamaz, bu özellik bir Git çalışma kopyası ve ek koşullar gerektirir.
+
+Uygulama zaten açıksa Studio → Yetenek atölyesi · 12 üzerinden bir araç seçin. Düzenlenebilir örneği değiştirip Çalıştır'a basın. Örnek girdiler gerçek performans sonucu değildir. Yerel uyarlamalar harici komut veya eklenti indirmez. Her aracın GitHub'daki SKILL.md kaynağı, sabit sürümü ve lisansı "Kaynak ve lisans" görünümünde çevrimdışı okunur. Dış kılavuzlardaki kurulum talimatları otomatik yürütülmez.
 
 ## Geliştirme
 
@@ -21,4 +23,4 @@ Studio → Yetenek atölyesi · 12 üzerinden bir araç seçin. Düzenlenebilir 
 
 Kurulum ekleri değiştiğinde uygulamanın Python ortamını güncelleyin. Eski kurulumlarda PyAV yoksa video işlevi hata bildirir. Kaynak klasörüne kopyalamak tek başına bağımlılıkları yüklemez. Dosyalar yeni adla, aynı dizinde ve sabit bağlantı destekleyen dosya sisteminde oluşturulur.
 
-Modelden görüş al seçeneği yalnız yerel llama.cpp sağlayıcısı ile kısa bir kaynak alıntısını ve soruyu R.A.Y.A.'nın mevcut onay akışına gönderir. Model yanıtı kod olarak yürütülmez. Yerleşik eylemler ayrı Python uyarlamalarıdır. Harici repoların bütün komutlarını, servislerini veya referans dosyalarını paketlemez. Orijinal metinler ve MIT bildirimleri raya/skill_guides.json içindedir. Örnek video, ses, marka veya görsel alınmadı.
+Modelden görüş al seçeneği onayınızla kısa alıntıları ve sorunuzu yalnızca yerel Ollama servisine gönderir. Gönderilecek metin önceden gösterilir. Uygun kurulu Qwen modeli ve bellek sınırı gerekir. Durdur yanıt beklenirken sonucu iptal eder. Model yanıtı kod olarak yürütülmez. Yerleşik eylemler ayrı Python uyarlamalarıdır. Harici repoların bütün komutlarını, servislerini veya referans dosyalarını paketlemez. Orijinal metinler ve MIT bildirimleri raya/skill_guides.json içindedir. Örnek video, ses, marka veya görsel alınmadı.

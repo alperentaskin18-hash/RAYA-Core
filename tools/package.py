@@ -9,6 +9,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 FILES = """
 SKILL_STUDIO.md
+RAYA_Studio.pyw
 raya/skill_lab.py
 raya/skill_media.py
 raya/skill_panel.py

@@ -172,8 +172,11 @@ def open_lab(app, parent):
         if task:
             try:
                 with app.profile.transaction():
-                    req = lab.ask(app.profile,selected[0],task)
-                app.operator.inspect(req["id"])
+                    prompt = lab.question(app.profile,selected[0],task)
+                show(prompt)
+                if messagebox.askyesno("Ollama", "Çıktı alanındaki metin yerel modele gönderilsin mi? "
+                                       "Yanıt yalnız metin olarak gösterilecek.",parent=win):
+                    begin(prompt)
             except Exception as exc:
                 show(str(exc))
 
@@ -186,35 +189,39 @@ def open_lab(app, parent):
                 else:
                     menu.config(state="normal")
                     start.config(state="normal")
+                    advice.config(state="normal")
                     status.set("Tamamlandı" if kind=="done" else "Tamamlanamadı")
                     show(value)
                     return
         except Empty:
             win.after(120,poll)
 
-    def begin():
+    def begin(prompt=None):
         key = selected[0]
         raw = editor.get("1.0","end-1c").strip()
         dest = wav = None
         use_browser = browser.get()
         try:
-            data = raw if key in ("qa","map") else json.loads(raw)
-            if key=="voice":
-                wav = filedialog.askopenfilename(parent=win,filetypes=[("PCM WAV","*.wav")])
-                if not wav:
+            if prompt is not None:
+                data = None
+            else:
+                data = raw if key in ("qa","map") else json.loads(raw)
+                if key=="voice":
+                    wav = filedialog.askopenfilename(parent=win,filetypes=[("PCM WAV","*.wav")])
+                    if not wav:
+                        return
+                if key in ("design","web","voice","video"):
+                    ext = ".html" if key in ("design","web") else ".mp4"
+                    if ext==".html":
+                        data["theme"] = theme.get()
+                    dest = filedialog.asksaveasfilename(parent=win,defaultextension=ext,filetypes=[(ext,"*"+ext)])
+                    if not dest:
+                        return
+                if key=="improve" and not messagebox.askyesno("Onay",
+                    "Mevcut yetki ve hedeflerle yerel geliştirme turu başlatılsın mı? Model ve cihaz kaynakları kullanılabilir.", parent=win):
                     return
-            if key in ("design","web","voice","video"):
-                ext = ".html" if key in ("design","web") else ".mp4"
-                if ext==".html":
-                    data["theme"] = theme.get()
-                dest = filedialog.asksaveasfilename(parent=win,defaultextension=ext,filetypes=[(ext,"*"+ext)])
-                if not dest:
+                if key=="memory" and data.get("note") and not messagebox.askyesno("Onay","Not yerel profile kaydedilsin mi?",parent=win):
                     return
-            if key=="improve" and not messagebox.askyesno("Onay",
-                "Mevcut yetki ve hedeflerle yerel geliştirme turu başlatılsın mı? Model ve cihaz kaynakları kullanılabilir.", parent=win):
-                return
-            if key=="memory" and data.get("note") and not messagebox.askyesno("Onay","Not yerel profile kaydedilsin mi?",parent=win):
-                return
         except Exception as exc:
             show(str(exc))
             return
@@ -223,7 +230,10 @@ def open_lab(app, parent):
             try:
                 p = Profile(directory)
                 try:
-                    result = run(p,key,data,stop,lambda s:tasks.put(("progress",s)),dest,wav,use_browser)
+                    if prompt is not None:
+                        result = lab.consult(p,prompt,stop)
+                    else:
+                        result = run(p,key,data,stop,lambda s:tasks.put(("progress",s)),dest,wav,use_browser)
                 finally:
                     p.db.close()
                 tasks.put(("done",result))
@@ -234,6 +244,7 @@ def open_lab(app, parent):
 
         menu.config(state="disabled")
         start.config(state="disabled")
+        advice.config(state="disabled")
         stop.clear()
         status.set("Çalışıyor…")
         Thread(target=work, daemon=True).start()
@@ -243,7 +254,8 @@ def open_lab(app, parent):
     start.pack(side="left")
     ttk.Button(actions,text="Durdur",command=stop.set).pack(side="left",padx=4)
     ttk.Button(actions,text="Örneği yükle",command=lambda:edit(EXAMPLES[selected[0]][1])).pack(side="left")
-    ttk.Button(actions,text="Modelden görüş al",command=ask).pack(side="right")
+    advice = ttk.Button(actions,text="Modelden görüş al",command=ask)
+    advice.pack(side="right")
     ttk.Button(nav,text="Kaynak ve lisans",command=lambda:show(lab.guide(selected[0]))).pack(fill="x",pady=6)
     menu.bind("<<ListboxSelect>>",select)
     menu.selection_set(0)

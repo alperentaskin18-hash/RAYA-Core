@@ -44,7 +44,7 @@ def profile_path(base, name):
     return child(parent, name, directory=True)
 
 
-def run_profiles(base):
+def run_profiles(base, open_tools=False):
     from .reactor.live_ui import LiveApp
 
     while True:
@@ -54,6 +54,10 @@ def run_profiles(base):
         try:
             app = LiveApp(p, profile_name=name)
             app.profile_base = base.directory
+            if open_tools:
+                from .skill_panel import open_lab
+                app.root.after_idle(lambda: open_lab(app, app.root))
+                open_tools = False
             app.run()
             name = app.next_profile
         finally:

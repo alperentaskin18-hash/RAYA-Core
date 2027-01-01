@@ -32,7 +32,22 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(hashlib.sha1(b"blob %d\0" % len(content)+content).hexdigest(), row["blob"])
             self.assertEqual(len(row["revision"]), 40)
         with self.assertRaises(ValueError):
-            lab.ask(self.p,"qa","test")
+            lab.question(self.p,"qa","password=PRIVATE")
+
+    def test_advice(self):
+        stop = threading.Event()
+        for key in ui.EXAMPLES:
+            prompt = lab.question(self.p,key,"Erişilebilirliği nasıl ölçerim?")
+            self.assertLess(len(prompt),2600)
+            self.assertIn(lab.catalog()[key]["name"],prompt)
+        with patch.object(lab.code,"local_model",return_value="qwen2.5-coder:1.5b") as choose, \
+             patch.object(lab.code,"generate",return_value=("Örnek görüş", 128)) as generate:
+            self.assertEqual(lab.consult(self.p,prompt,stop)["tokens"],128)
+            stop.set()
+            with self.assertRaises(ValueError):
+                lab.consult(self.p,prompt,stop)
+            generate.assert_called_once_with("qwen2.5-coder:1.5b",prompt,90,2)
+            choose.assert_called_once()
 
     def test_counterexample_and_memory(self):
         self.assertEqual(self.call("quality")["status"],"PARTIAL")
@@ -118,5 +133,43 @@ class StudioTest(unittest.TestCase):
             panel = ui.open_lab(SimpleNamespace(profile=self.p), root)
             panel.update_idletasks()
             self.assertTrue(panel.winfo_exists())
+        finally:
+            root.destroy()
+
+    def test_desktop_entry(self):
+        import os
+        import runpy
+        import tkinter as tk
+        from types import SimpleNamespace
+        from raya.reactor import live_ui
+        entry = runpy.run_path(str(Path(__file__).resolve().parents[1]/"RAYA_Studio.pyw"))
+        self.assertIsInstance(entry["missing"](),list)
+        root = tk.Tk()
+        root.withdraw()
+        def drive():
+            root.update_idletasks()
+            panels = [w for w in root.winfo_children() if isinstance(w,tk.Toplevel)]
+            self.assertEqual(len(panels),1)
+            def descendants(w):
+                for child in w.winfo_children():
+                    yield child
+                    yield from descendants(child)
+            widgets = list(descendants(panels[0]))
+            menu = next(w for w in widgets if isinstance(w,tk.Listbox))
+            self.assertEqual(menu.size(),12)
+            for n in range(12):
+                menu.selection_clear(0,"end")
+                menu.selection_set(n)
+                menu.event_generate("<<ListboxSelect>>")
+                root.update_idletasks()
+        errors = []
+        root.report_callback_exception = lambda *args:errors.append(str(args[1]))
+        try:
+            def create(p,profile_name):
+                return SimpleNamespace(root=root,profile=p,run=drive,next_profile=None)
+            with patch.dict(os.environ,{"RAYA_PROFILE":str(self.path/"entry")}), \
+                 patch.object(live_ui,"LiveApp",side_effect=create):
+                entry["launch"]()
+                self.assertEqual(errors,[])
         finally:
             root.destroy()

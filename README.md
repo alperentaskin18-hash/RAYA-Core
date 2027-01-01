@@ -1,6 +1,6 @@
 # R.A.Y.A Core
 
-[Skill Studio](SKILL_STUDIO.md) · Studio → Yetenek atölyesi · 12. Local tools, pinned MIT guides and per-source notices.
+[Skill Studio](SKILL_STUDIO.md) · Windows users can double-click RAYA_Studio.pyw or open Studio → Yetenek atölyesi · 12. Local tools, pinned MIT guides and per-source notices.
 
 [Autonomous Evolution V1](AUTONOMOUS.md) covers the opt-in source worker, Windows scheduling, protected Actions setup and local model acceptance evidence.
 
